@@ -1,0 +1,4 @@
+# Générés par build.sh
+.cache/
+dist/
+*.syso

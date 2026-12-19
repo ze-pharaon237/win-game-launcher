@@ -24,3 +24,19 @@ Un fichier par heure, `ngblays-game-launcher-AAAA-MM-JJThh.log`, par défaut dan
 à côté de `ngblays-game-launcher.exe`.
 Le dossier et le niveau (`debug`, `info`, `warn`, `error`) se règlent dans les paramètres. En `warn`,
 on y voit les dossiers ignorés et pourquoi ; en `debug`, chaque jeu trouvé avec son exe.
+
+Chaque ligne indique sa `source` : la partie de l'appli qui l'a écrite. En plus de la recherche des jeux
+(`steam`, `epic`, `folders`…) et des jaquettes (`covers`) :
+
+| Source | Contenu |
+|---|---|
+| `app` | démarrage (avec la version), fermeture, paramètres enregistrés, jeux modifiés, système |
+| `launch` | jeux lancés et comment |
+| `ui` | erreurs renvoyées à la fenêtre (celles des bandeaux rouges) ; en `debug`, chaque appel de la fenêtre à l'appli |
+| `page` | erreurs JavaScript de la fenêtre, et ses `console.error` / `console.warn` |
+| `go` | messages de la bibliothèque de la fenêtre (WebView2), y compris juste avant qu'elle ferme l'appli |
+
+Une panique dans une action de la fenêtre est notée (`panique : …`, avec la pile) et revient comme une
+erreur, sans fermer l'appli. Si l'appli plante malgré tout (panique ailleurs, erreur fatale de Go), le
+message et la pile de chaque goroutine sont ajoutés à la fin du fichier de l'heure, après les lignes
+habituelles.

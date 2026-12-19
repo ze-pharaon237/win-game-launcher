@@ -53,7 +53,7 @@ func (a *app) launch(id string) error {
 	case g.Source == "windows":
 		// Comme depuis le menu Démarrer. L'AppId a été vérifié (msstore.ValidAppID) : pas d'espace ni de guillemet.
 		if !msstore.ValidAppID(g.AppID) {
-			return a.logged(fmt.Errorf("AppId invalide : %s", g.AppID))
+			return fmt.Errorf("AppId invalide : %s", g.AppID)
 		}
 		logging.Info("launch", "", "%q par explorer.exe %s", g.Name, g.LaunchURL)
 		err = win.ShellRun(win.ExplorerPath(), g.LaunchURL, "")
@@ -68,7 +68,7 @@ func (a *app) launch(id string) error {
 		err = win.ShellOpen(g.Exe, filepath.Dir(g.Exe))
 	}
 	if err != nil {
-		return a.logged(err)
+		return err
 	}
 	// La fenêtre est réduite par l'interface (réglage « Lancement »), après
 	// l'animation de lancement : elle ne revient pas d'elle-même à la fin de la
@@ -112,13 +112,6 @@ func (a *app) getPrefs() prefsView {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return prefsView{Effects: a.settings.Effects, Launch: a.settings.Launch, Shortcuts: a.settings.Shortcuts}
-}
-
-func (a *app) logged(err error) error {
-	if err != nil {
-		logging.Error("app", "", "%v", err)
-	}
-	return err
 }
 
 // coverFailed est appelé par l'interface quand une image ne se charge pas.
@@ -189,7 +182,7 @@ func (a *app) saveSettings(in config.Settings) ([]string, error) {
 	}
 	// Raccourci global d'abord : s'il est refusé (déjà pris), rien n'est enregistré.
 	if err := a.setShowHotkey(s.Shortcuts.ShowWindow); err != nil {
-		return nil, a.logged(err)
+		return nil, err
 	}
 	a.mu.Lock()
 	s.Overrides = a.settings.Overrides
@@ -197,7 +190,7 @@ func (a *app) saveSettings(in config.Settings) ([]string, error) {
 	s.Display = a.settings.Display // réglé depuis la bibliothèque, pas depuis cette page
 	if err := config.Save(a.settingsPath, s); err != nil {
 		a.mu.Unlock()
-		return nil, a.logged(fmt.Errorf("impossible d'enregistrer les paramètres : %v", err))
+		return nil, fmt.Errorf("impossible d'enregistrer les paramètres : %v", err)
 	}
 	a.settings = s
 	a.mu.Unlock()
@@ -207,7 +200,7 @@ func (a *app) saveSettings(in config.Settings) ([]string, error) {
 	sysErr := a.applySystem()
 	a.startScan()
 	if sysErr != nil {
-		return nil, a.logged(sysErr)
+		return nil, sysErr
 	}
 	missing := s.MissingFolders()
 	for _, m := range missing {
@@ -301,7 +294,7 @@ func (a *app) saveDisplay(d config.DisplaySettings) error {
 	s := a.settings
 	s.Display = d.Normalized()
 	if err := config.Save(a.settingsPath, s); err != nil {
-		return a.logged(fmt.Errorf("impossible d'enregistrer l'affichage : %v", err))
+		return fmt.Errorf("impossible d'enregistrer l'affichage : %v", err)
 	}
 	a.settings = s
 	return nil
@@ -335,7 +328,7 @@ func (a *app) saveOverride(id string, change func(*config.Override), apply func(
 	s.Overrides = overrides
 	if err := config.Save(a.settingsPath, s); err != nil {
 		a.mu.Unlock()
-		return a.logged(fmt.Errorf("impossible d'enregistrer : %v", err))
+		return fmt.Errorf("impossible d'enregistrer : %v", err)
 	}
 	a.settings = s
 	if g, ok := a.games[id]; ok && apply != nil {

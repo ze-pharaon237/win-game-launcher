@@ -6,7 +6,7 @@ Il faut seulement Docker et `make`, sous Linux ou WSL. `make` seul liste les cib
 
 ```sh
 make all        # go mod tidy + tests + go vet + exe + installeur
-make build      #   -> dist/ngblays-game-launcher.exe
+make build      # numéro de build + 1, puis -> dist/ngblays-game-launcher.exe
 make setup      #   -> dist/ngblays-game-launcher-setup-<version>.exe (refait l'exe avant)
 make dist       # tests + go vet + installeur + dist/SHA256SUMS.txt (fichiers à publier)
 make test       # tests seulement
@@ -21,7 +21,10 @@ clean-cache` le vide). Aucun outil de développement n'est nécessaire sous Wind
 
 La version est dans `internal/app/version.go` (affichée dans Paramètres > À propos, dans les propriétés
 de l'exe et dans le nom du setup). Elle a la forme `X.Y.Z.W`, comme Windows l'exige : `X.Y.Z` la version,
-`W` le numéro de build, chaque nombre ≤ 65535 (`make build` le vérifie). L'icône vient de `assets/logo.jpeg` : `make icons` (`tools/mkicon`) en
+à changer à la main, et `W` le numéro de build, chaque nombre ≤ 65535. Chaque `make build` (donc aussi
+`make setup`, `make dist` et `make all`) augmente `W` de 1 dans `version.go` avant de compiler : le fichier
+est modifié à chaque build, et le numéro est à commiter avec le reste. Les propriétés de l'exe reprennent
+cette version : `assets/winres/winres.json` n'en contient pas. L'icône vient de `assets/logo.jpeg` : `make icons` (`tools/mkicon`) en
 retire le fond, la recadre et en tire `internal/ui/web/logo.png`, les tailles de `assets/winres/` (que
 `make build` intègre à l'exe avec `go-winres`) et `assets/ngblays-game-launcher.ico` (icône de
 l'installeur).

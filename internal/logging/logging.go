@@ -1,15 +1,23 @@
 // Package logging tient le journal de l'appli : un fichier par heure,
 // ngblays-game-launcher-YYYY-MM-DDThh.log, dans le dossier choisi (par défaut le sous-dossier
 // logs\ de l'appli). Le niveau se change sans redémarrer.
+//
+// L'exe n'a pas de console (-H windowsgui) : tout ce qui irait sur stderr serait perdu. Le
+// journal reçoit donc aussi les messages du paquet log standard (ceux de go-webview2, dont
+// ses log.Fatal) et, en cas de crash (panique non rattrapée, erreur fatale du runtime Go),
+// le message et la pile de toutes les goroutines.
 package logging
 
 import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime/debug"
+	"strings"
 	"sync"
 	"time"
 )
@@ -57,6 +65,9 @@ func (h *hourlyFile) Write(p []byte) (int, error) {
 			return 0, err
 		}
 		h.f, h.path = f, path
+		// Un crash s'écrit à la fin du fichier de l'heure (le runtime garde sa propre copie
+		// du descripteur : le fermer ici ne la ferme pas).
+		debug.SetCrashOutput(f, debug.CrashOptions{})
 	}
 	return h.f.Write(p)
 }
@@ -100,6 +111,21 @@ func Setup(dir, defaultDir, level string) {
 	}
 	logLevel.Set(lvl)
 	logger = slog.New(slog.NewTextHandler(logFile, &slog.HandlerOptions{Level: logLevel}))
+	log.SetFlags(0)
+	log.SetOutput(stdLog{})
+}
+
+// stdLog reçoit les messages du paquet log standard : niveau warn, source « go ».
+type stdLog struct{}
+
+func (stdLog) Write(p []byte) (int, error) {
+	logAt(slog.LevelWarn, "go", "", "%s", strings.TrimRight(string(p), "\n"))
+	return len(p), nil
+}
+
+// Panic note une panique rattrapée (recover) au niveau error, avec la pile de la goroutine.
+func Panic(source string, r any) {
+	logAt(slog.LevelError, source, "", "panique : %v\n%s", r, debug.Stack())
 }
 
 func logAt(level slog.Level, source, path, format string, args ...any) {

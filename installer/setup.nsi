@@ -59,6 +59,9 @@ VIFileVersion "${VERSION}"
 !define MUI_ABORTWARNING
 !define MUI_COMPONENTSPAGE_NODESC ; vaut pour l'installation et la désinstallation
 
+; Titre par défaut (« Bienvenue dans le programme d'installation de … ») trop long : coupé à la
+; 3e ligne, la page n'en affiche que 2.
+!define MUI_WELCOMEPAGE_TITLE "Installation de ${APP_NAME}"
 !insertmacro MUI_PAGE_WELCOME
 
 !define MUI_DIRECTORYPAGE_TEXT_TOP "${APP_NAME} range ses réglages, ses jaquettes et son journal dans son dossier : \

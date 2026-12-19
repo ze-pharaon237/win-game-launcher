@@ -56,6 +56,15 @@ type app struct {
 	sizes       map[string]int64 // taille du dossier de chaque jeu, calculée à l'ouverture de sa fiche
 }
 
+// bind rend fn appelable par la page sous le nom name, enveloppée pour le journal (logBinding).
+func (a *app) bind(name string, fn any) error {
+	wrapped, err := logBinding(name, fn)
+	if err != nil {
+		return err
+	}
+	return a.w.Bind(name, wrapped)
+}
+
 // eval exécute du JavaScript dans la page, depuis n'importe quelle goroutine.
 func (a *app) eval(fn string, arg any) {
 	data, err := json.Marshal(arg)
@@ -155,7 +164,7 @@ func Run() {
 	settings, loadErr := config.Load(a.settingsPath)
 	a.settings = settings.Normalized()
 	logging.Setup(a.settings.Log.Dir, a.logDirDefault(), a.settings.Log.Level)
-	logging.Info("app", exePath, "démarrage, paramètres : %s", a.settingsPath)
+	logging.Info("app", exePath, "démarrage de la version %s, paramètres : %s", appVersion, a.settingsPath)
 	if loadErr != nil {
 		fatal(fmt.Sprintf("Le fichier de paramètres est illisible :\n%s\n\n%v\n\n"+
 			"Corrige-le ou supprime-le pour repartir des réglages par défaut.", a.settingsPath, loadErr))
@@ -243,9 +252,13 @@ func Run() {
 		"goWindow":        a.windowAction,
 		"goWindowMaxed":   a.windowMaximized,
 	} {
-		if err := w.Bind(name, fn); err != nil {
+		if err := a.bind(name, fn); err != nil {
 			fatal(fmt.Sprintf("Erreur interne (%s) : %v", name, err))
 		}
+	}
+	// Messages de la page pour le journal : sans l'enveloppe de bind (ni appel noté, ni boucle).
+	if err := w.Bind("goLog", pageLog); err != nil {
+		fatal(fmt.Sprintf("Erreur interne (goLog) : %v", err))
 	}
 	w.SetHtml(ui.Page(appVersion))
 	w.Run()

@@ -5,10 +5,13 @@
 APP        := ngblays-game-launcher
 DIST_DIR   := dist
 # Version : une seule source, appVersion dans internal/app/version.go (affichée dans « À propos »,
-# reportée dans les propriétés de l'exe et dans le nom du setup). Forme X.Y.Z.W, W = numéro de build.
-VERSION    := $(shell sed -n 's/^const appVersion = "\(.*\)"$$/\1/p' internal/app/version.go)
+# reportée dans les propriétés de l'exe et dans le nom du setup). Forme X.Y.Z.W, W = numéro de
+# build, augmenté de 1 par chaque make build (cible build-number).
+# Lue à chaque utilisation (=, pas :=) : les recettes qui suivent build-number voient le nouveau numéro.
+VERSION_GO := internal/app/version.go
+VERSION     = $(shell sed -n 's/^const appVersion = "\(.*\)"$$/\1/p' $(VERSION_GO))
 EXE        := $(DIST_DIR)/$(APP).exe
-SETUP      := $(DIST_DIR)/$(APP)-setup-$(VERSION).exe
+SETUP       = $(DIST_DIR)/$(APP)-setup-$(VERSION).exe
 
 GO_IMAGE   := golang:1.26-bookworm
 # Image de makensis (NSIS 3) : l'image Go + le paquet nsis (installer/Dockerfile), construite une fois.
@@ -29,14 +32,14 @@ GO_WIN     := $(DOCKER_RUN) -e GOOS=windows -e GOARCH=amd64 -e CGO_ENABLED=0 $(G
 .DEFAULT_GOAL := help
 # Les cibles écrivent dans les mêmes fichiers (go.mod, .syso, dist/) : jamais en parallèle.
 .NOTPARALLEL:
-.PHONY: help all version-check tidy test test-live vet fmt icons build nsis-image setup installer dist \
+.PHONY: help all version-check build-number tidy test test-live vet fmt icons build nsis-image setup installer dist \
   clean clean-cache
 
 help:
 	@echo "À lancer depuis Linux ou WSL, avec Docker (conteneurs jetables). Version : $(VERSION)"
 	@echo
 	@echo "make all         : tidy + test + vet + build + setup"
-	@echo "make build       : compile $(EXE) (Windows amd64, avec icône et version)"
+	@echo "make build       : numéro de build + 1, puis compile $(EXE) (Windows amd64, avec icône et version)"
 	@echo "make setup       : build + installeur $(SETUP) (NSIS, sans droits admin) ; alias : make installer"
 	@echo "make dist        : test + vet + setup + $(DIST_DIR)/SHA256SUMS.txt (fichiers à publier)"
 	@echo "make test        : tests Go de tous les packages (sous Linux)"
@@ -55,7 +58,15 @@ all: tidy test vet setup
 version-check:
 	@echo "$(VERSION)" | grep -Eq '^[0-9]{1,5}(\.[0-9]{1,5}){3}$$' \
 	  && echo "$(VERSION)" | tr . '\n' | awk '$$1 > 65535 { exit 1 }' \
-	  || { echo "internal/app/version.go : appVersion « $(VERSION) » doit être de la forme X.Y.Z.W (nombres ≤ 65535)"; exit 1; }
+	  || { echo "$(VERSION_GO) : appVersion « $(VERSION) » doit être de la forme X.Y.Z.W (nombres ≤ 65535)"; exit 1; }
+
+# Numéro de build (W) + 1 dans $(VERSION_GO), à chaque make build (donc aussi setup, dist, all).
+build-number: version-check
+	@old="$(VERSION)"; \
+	new=$$(echo "$$old" | awk -F. '$$4 < 65535 { printf "%s.%s.%s.%d", $$1, $$2, $$3, $$4 + 1 }'); \
+	test -n "$$new" || { echo "$(VERSION_GO) : numéro de build déjà au maximum (65535) dans $$old"; exit 1; }; \
+	sed -i 's/^const appVersion = ".*"$$/const appVersion = "'"$$new"'"/' $(VERSION_GO); \
+	echo "→ version $$old → $$new"
 
 tidy:
 	$(GO) mod tidy
@@ -81,7 +92,7 @@ icons:
 
 # go-winres assemble icônes et version en $(SYSO), utile seulement le temps de go build :
 # supprimée ensuite, même si la compilation échoue.
-build: version-check
+build: build-number
 	@mkdir -p $(DIST_DIR)
 	@trap 'rm -f $(SYSO)' EXIT; \
 	set -e; \

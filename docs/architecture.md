@@ -2,8 +2,8 @@
 
 [← Sommaire](../README.md)
 
-À la racine, seulement `main.go` (qui démarre l'appli), le `Makefile`, `go.mod`, le README et ce dossier
-`docs/`. Le reste :
+À la racine, seulement `main.go` (qui démarre l'appli), `VERSION` (la version, seule source), le
+`Makefile`, `go.mod`, le README, ce dossier `docs/` et la CI (`.github/`). Le reste :
 
 ```
 internal/

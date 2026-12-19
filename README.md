@@ -27,5 +27,5 @@ dans un dossier à lui, où tu as les droits d'écriture (pas dans Program Files
 | [Jaquettes et fiches](docs/jaquettes-et-fiches.md) | d'où viennent les images et les textes, cache local, recherche sur le Steam Store |
 | [Fichiers et journal](docs/donnees.md) | ce que l'appli écrit à côté de son exe, le journal |
 | [Installer](docs/installer.md) | installeur, mise à jour, désinstallation |
-| [Compiler](docs/compiler.md) | `make`, version, icône, installeur, tests |
+| [Compiler](docs/compiler.md) | `make`, version, icône, installeur, tests, CI et releases |
 | [Organisation du code](docs/architecture.md) | les packages de `internal/` et leurs dépendances |

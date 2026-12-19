@@ -108,8 +108,9 @@ func checkWritable(dir string) error {
 	return os.Remove(f.Name())
 }
 
-// Run démarre l'appli et attend la fermeture de sa fenêtre.
-func Run() {
+// Run démarre l'appli et attend la fermeture de sa fenêtre. version : celle du fichier VERSION.
+func Run(version string) {
+	appVersion = version
 	exePath, err := os.Executable()
 	if err != nil {
 		fatal("Emplacement de ngblays-game-launcher.exe introuvable.")

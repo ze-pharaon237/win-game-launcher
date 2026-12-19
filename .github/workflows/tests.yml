@@ -1,0 +1,26 @@
+# PR vers main : make vet et make test, dans les conteneurs jetables du Makefile (comme en local).
+# Vérification obligatoire dans la règle de main : « tests ».
+# Séparé de version.yml : poser ou retirer un label ne relance pas les tests.
+name: tests
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: make vet
+      - run: make test

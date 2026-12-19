@@ -16,7 +16,6 @@ import (
 	"github.com/jchv/go-webview2"
 
 	"gamelauncher/internal/config"
-	"gamelauncher/internal/files"
 	"gamelauncher/internal/game"
 	"gamelauncher/internal/logging"
 	"gamelauncher/internal/media"
@@ -99,33 +98,6 @@ func fatal(msg string) {
 // logDirDefault : dossier du journal quand les paramètres n'en donnent pas.
 func (a *app) logDirDefault() string { return filepath.Join(a.exeDir, "logs") }
 
-// migrateOldFiles reprend les fichiers des premières versions, rangés dans
-// %APPDATA% et %LOCALAPPDATA%, et signale ces anciens dossiers dans le journal.
-func migrateOldFiles(exeDir string) {
-	var oldDirs []string
-	if d, err := os.UserConfigDir(); err == nil {
-		oldDirs = append(oldDirs, filepath.Join(d, "GameLauncher"))
-	}
-	if d, err := os.UserCacheDir(); err == nil {
-		oldDirs = append(oldDirs, filepath.Join(d, "GameLauncher"))
-	}
-	for _, old := range oldDirs {
-		if !files.IsDir(old) {
-			continue
-		}
-		for _, name := range []string{"settings.json", "covers.json"} {
-			src, dst := filepath.Join(old, name), filepath.Join(exeDir, name)
-			if !files.IsFile(src) || files.IsFile(dst) {
-				continue
-			}
-			if data, err := os.ReadFile(src); err == nil && os.WriteFile(dst, data, 0o644) == nil {
-				logging.Info("app", src, "repris depuis l'ancien emplacement")
-			}
-		}
-		logging.Warn("app", old, "ancien dossier de "+appName+", plus utilisé : tu peux le supprimer")
-	}
-}
-
 // checkWritable vérifie que l'appli peut écrire dans son dossier.
 func checkWritable(dir string) error {
 	f, err := os.CreateTemp(dir, ".write-test-*")
@@ -160,7 +132,6 @@ func Run() {
 	}
 	// Journal provisoire, le temps de lire les réglages qui disent où il va.
 	logging.Setup("", a.logDirDefault(), "info")
-	migrateOldFiles(exeDir)
 	settings, loadErr := config.Load(a.settingsPath)
 	a.settings = settings.Normalized()
 	logging.Setup(a.settings.Log.Dir, a.logDirDefault(), a.settings.Log.Level)

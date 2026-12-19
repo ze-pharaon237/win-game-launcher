@@ -14,10 +14,6 @@ dossier supprime l'appli entièrement.
 | `webview\` | données de la fenêtre (WebView2) |
 | `logs\` | journal, `ngblays-game-launcher-AAAA-MM-JJThh.log` (dossier modifiable) |
 
-Les premières versions rangeaient `settings.json` et `covers.json` dans `%APPDATA%\GameLauncher` et
-`%LOCALAPPDATA%\GameLauncher` : ils sont repris au premier lancement, et le journal signale ces anciens
-dossiers, à supprimer à la main.
-
 ## Journal
 
 Un fichier par heure, `ngblays-game-launcher-AAAA-MM-JJThh.log`, par défaut dans le sous-dossier `logs\`

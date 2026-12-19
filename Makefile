@@ -1,0 +1,119 @@
+# À lancer depuis Linux ou WSL : make <cible>. Il faut seulement Docker : chaque commande Go tourne
+# dans un conteneur jetable (docker run --rm), rien n'est installé ni sous Linux ni sous Windows.
+# Le cache Go reste dans le projet (.cache/) pour ne pas tout retélécharger, et les conteneurs
+# tournent avec ton utilisateur pour que les fichiers créés t'appartiennent.
+APP        := ngblays-game-launcher
+DIST_DIR   := dist
+# Version : une seule source, appVersion dans internal/app/version.go (affichée dans « À propos »,
+# reportée dans les propriétés de l'exe et dans le nom du setup).
+VERSION    := $(shell sed -n 's/^const appVersion = "\(.*\)"$$/\1/p' internal/app/version.go)
+EXE        := $(DIST_DIR)/$(APP).exe
+SETUP      := $(DIST_DIR)/$(APP)-setup-$(VERSION).exe
+
+GO_IMAGE   := golang:1.26-bookworm
+# Image de makensis (NSIS 3) : l'image Go + le paquet nsis (installer/Dockerfile), construite une fois.
+NSIS_IMAGE := ngblays-game-launcher-nsis
+WINRES     := github.com/tc-hib/go-winres@v0.3.3
+# Ressource Windows (icône + version) : go build l'intègre si elle est à côté de main.go.
+SYSO       := rsrc_windows_amd64.syso
+
+DOCKER_RUN := docker run --rm -u $(shell id -u):$(shell id -g) \
+  -v "$(CURDIR)":/src -w /src \
+  -e HOME=/tmp \
+  -e GOCACHE=/src/.cache/go-build \
+  -e GOMODCACHE=/src/.cache/gomod \
+  -e GOFLAGS=-modcacherw
+GO         := $(DOCKER_RUN) $(GO_IMAGE) go
+GO_WIN     := $(DOCKER_RUN) -e GOOS=windows -e GOARCH=amd64 -e CGO_ENABLED=0 $(GO_IMAGE) go
+
+.DEFAULT_GOAL := help
+# Les cibles écrivent dans les mêmes fichiers (go.mod, .syso, dist/) : jamais en parallèle.
+.NOTPARALLEL:
+.PHONY: help all version-check tidy test test-live vet fmt icons build nsis-image setup installer dist \
+  clean clean-cache
+
+help:
+	@echo "À lancer depuis Linux ou WSL, avec Docker (conteneurs jetables). Version : $(VERSION)"
+	@echo
+	@echo "make all         : tidy + test + vet + build + setup"
+	@echo "make build       : compile $(EXE) (Windows amd64, avec icône et version)"
+	@echo "make setup       : build + installeur $(SETUP) (NSIS, sans droits admin) ; alias : make installer"
+	@echo "make dist        : test + vet + setup + $(DIST_DIR)/SHA256SUMS.txt (fichiers à publier)"
+	@echo "make test        : tests Go de tous les packages (sous Linux)"
+	@echo "make test-live   : recherche de jaquettes contre le vrai Steam Store (réseau nécessaire)"
+	@echo "make vet         : go vet pour Linux et pour Windows"
+	@echo "make tidy        : go mod tidy"
+	@echo "make fmt         : gofmt"
+	@echo "make icons       : redessine les icônes depuis assets/logo.jpeg (tools/mkicon)"
+	@echo "make nsis-image  : (re)construit l'image Docker $(NSIS_IMAGE) (installer/Dockerfile)"
+	@echo "make clean       : supprime l'exe, les setups et SHA256SUMS de $(DIST_DIR)/ (garde les données d'essai)"
+	@echo "make clean-cache : supprime le cache Go du projet (.cache/)"
+
+all: tidy test vet setup
+
+# Windows exige des nombres ≤ 65535 dans la version (propriétés de l'exe et du setup).
+version-check:
+	@echo "$(VERSION)" | grep -Eq '^[0-9]{1,5}(\.[0-9]{1,5}){2,3}$$' \
+	  || { echo "internal/app/version.go : appVersion « $(VERSION) » doit être de la forme X.Y.Z"; exit 1; }
+
+tidy:
+	$(GO) mod tidy
+
+test:
+	$(GO) test ./...
+
+test-live:
+	$(GO) test -tags live -run TestLiveCovers -v ./internal/media
+
+# Les packages propres à Windows (internal/app, internal/win) ne sont vérifiés que par le second vet.
+vet:
+	$(GO) vet ./...
+	$(GO_WIN) vet ./...
+
+fmt:
+	$(DOCKER_RUN) $(GO_IMAGE) gofmt -l -w main.go internal tools
+
+# Sorties : internal/ui/web/logo.png, assets/winres/icon-*.png, assets/ngblays-game-launcher.ico.
+# À relancer seulement si assets/logo.jpeg change.
+icons:
+	$(GO) run tools/mkicon/main.go
+
+# go-winres assemble icônes et version en $(SYSO), utile seulement le temps de go build :
+# supprimée ensuite, même si la compilation échoue.
+build: version-check
+	@mkdir -p $(DIST_DIR)
+	@trap 'rm -f $(SYSO)' EXIT; \
+	set -e; \
+	echo "→ ressource Windows ($(SYSO))"; \
+	$(GO) run $(WINRES) make --in assets/winres/winres.json --out rsrc \
+	  --arch amd64 --product-version "$(VERSION)" --file-version "$(VERSION)"; \
+	echo "→ compilation"; \
+	$(GO_WIN) build -trimpath -ldflags "-H windowsgui -s -w" -o $(EXE) .
+	@echo "→ $(EXE)"
+
+nsis-image:
+	docker build -q -t $(NSIS_IMAGE) installer >/dev/null
+
+# installer/setup.nsi : installation par utilisateur, mise à jour par-dessus. Avertissements = erreurs.
+setup: build nsis-image
+	$(DOCKER_RUN) $(NSIS_IMAGE) makensis -V2 -WX \
+	  -DVERSION="$(VERSION)" \
+	  -DEXE=/src/$(EXE) \
+	  -DICON=/src/assets/$(APP).ico \
+	  -DOUTFILE=/src/$(SETUP) \
+	  installer/setup.nsi
+	@echo "→ $(SETUP)"
+
+installer: setup
+
+# Fichiers à publier : l'exe seul (portable), le setup et leurs empreintes.
+dist: test vet setup
+	cd $(DIST_DIR) && sha256sum $(notdir $(EXE)) $(notdir $(SETUP)) > SHA256SUMS.txt
+	@cat $(DIST_DIR)/SHA256SUMS.txt
+
+# dist/ sert aussi de dossier d'essai (réglages, jaquettes, journaux écrits à côté de l'exe) : gardés.
+clean:
+	rm -f $(EXE) $(DIST_DIR)/$(APP)-setup-*.exe $(DIST_DIR)/SHA256SUMS.txt $(SYSO)
+
+clean-cache:
+	rm -rf .cache

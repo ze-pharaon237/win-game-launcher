@@ -1,16 +1,19 @@
 //go:build ignore
 
-// mkicon fabrique les icônes de l'appli à partir de logo.jpeg (néon sur fond sombre) :
+// mkicon fabrique les icônes de l'appli à partir de assets/logo.jpeg (néon sur fond sombre) :
 // le fond est retiré (transparence), l'image recadrée sur la manette, puis réduite.
 //
 //	go run tools/mkicon/main.go
 //
-// Sorties : ui/logo.png (en-tête et « À propos »), winres/icon-*.png (icône de
-// GameLauncher.exe et de la fenêtre, assemblée par go-winres dans build.sh) et un aperçu
-// sur damier, fond sombre et fond clair dans .cache/icon-preview.png.
+// Sorties : internal/ui/web/logo.png (en-tête et « À propos »), assets/winres/icon-*.png (icône de
+// ngblays-game-launcher.exe et de la fenêtre, assemblée par go-winres dans make build),
+// assets/ngblays-game-launcher.ico (mêmes images, pour l'installeur NSIS) et un aperçu sur damier,
+// fond sombre et fond clair dans .cache/icon-preview.png.
 package main
 
 import (
+	"bytes"
+	"encoding/binary"
 	"fmt"
 	"image"
 	"image/color"
@@ -129,6 +132,61 @@ func save(path string, img image.Image) {
 	fmt.Println(path)
 }
 
+// saveICO écrit un fichier .ico avec les tailles données (du plus grand au plus petit) :
+// 256 px en PNG, les autres en BMP 32 bits (avec transparence), lisibles partout.
+func saveICO(path string, icons map[int]*image.NRGBA, sizes []int) {
+	var entries [][]byte
+	for _, n := range sizes {
+		img := icons[n]
+		var buf bytes.Buffer
+		if n >= 256 {
+			if err := png.Encode(&buf, img); err != nil {
+				panic(err)
+			}
+		} else {
+			// BITMAPINFOHEADER : hauteur doublée (image + masque), lignes de bas en haut, BGRA.
+			le := func(v any) { binary.Write(&buf, binary.LittleEndian, v) }
+			le(uint32(40))
+			le(int32(n))
+			le(int32(2 * n))
+			le(uint16(1))
+			le(uint16(32))
+			le(uint32(0))
+			le(uint32(0))
+			le([4]int32{})
+			for y := n - 1; y >= 0; y-- {
+				for x := 0; x < n; x++ {
+					o := img.PixOffset(x, y)
+					p := img.Pix[o : o+4]
+					buf.Write([]byte{p[2], p[1], p[0], p[3]})
+				}
+			}
+			// Masque ET (1 bit par pixel, lignes alignées sur 4 octets) : vide, la transparence
+			// vient du canal alpha.
+			buf.Write(make([]byte, ((n+31)/32)*4*n))
+		}
+		entries = append(entries, buf.Bytes())
+	}
+	var out bytes.Buffer
+	w := func(v any) { binary.Write(&out, binary.LittleEndian, v) }
+	w([3]uint16{0, 1, uint16(len(sizes))}) // ICONDIR : réservé, type icône, nombre d'images
+	offset := 6 + 16*len(sizes)
+	for i, n := range sizes {
+		side := uint8(n) // 0 veut dire 256
+		w([4]uint8{side, side, 0, 0})
+		w([2]uint16{1, 32})
+		w([2]uint32{uint32(len(entries[i])), uint32(offset)})
+		offset += len(entries[i])
+	}
+	for _, e := range entries {
+		out.Write(e)
+	}
+	if err := os.WriteFile(path, out.Bytes(), 0o644); err != nil {
+		panic(err)
+	}
+	fmt.Println(path)
+}
+
 // bounds : cadre des pixels lumineux (traits du néon), sans le halo.
 func bounds(img image.Image) image.Rectangle {
 	b := img.Bounds()
@@ -152,7 +210,7 @@ func square(c image.Rectangle, margin float64) image.Rectangle {
 }
 
 func main() {
-	f, err := os.Open("logo.jpeg")
+	f, err := os.Open("assets/logo.jpeg")
 	if err != nil {
 		panic(err)
 	}
@@ -167,10 +225,10 @@ func main() {
 	big := cutout(src, square(content, .05))    // grandes tailles : place pour le halo
 	tight := cutout(src, square(content, .015)) // petites tailles : la manette remplit l'icône
 
-	if err := os.MkdirAll("winres", 0o755); err != nil {
+	if err := os.MkdirAll("assets/winres", 0o755); err != nil {
 		panic(err)
 	}
-	save("ui/logo.png", resize(big, 160, 160).nrgba()) // affiché à 96 px au plus
+	save("internal/ui/web/logo.png", resize(big, 160, 160).nrgba()) // affiché à 96 px au plus
 	icons := map[int]*image.NRGBA{}
 	for _, n := range []int{256, 128, 64, 48, 32, 24, 16} {
 		var img *fimg
@@ -182,8 +240,9 @@ func main() {
 			boost(img, map[int]float64{48: 1.3, 32: 1.55, 24: 1.8, 16: 2.1}[n])
 		}
 		icons[n] = img.nrgba()
-		save(fmt.Sprintf("winres/icon-%d.png", n), icons[n])
+		save(fmt.Sprintf("assets/winres/icon-%d.png", n), icons[n])
 	}
+	saveICO("assets/ngblays-game-launcher.ico", icons, []int{256, 128, 64, 48, 32, 24, 16})
 
 	// Aperçu : 256 px sur damier, fond sombre et fond clair, puis les petites tailles
 	// agrandies ×4 (pixels visibles) sur fond sombre et clair.

@@ -20,7 +20,8 @@ ton utilisateur pour que les fichiers créés t'appartiennent. Le cache Go reste
 clean-cache` le vide). Aucun outil de développement n'est nécessaire sous Windows.
 
 La version est dans `internal/app/version.go` (affichée dans Paramètres > À propos, dans les propriétés
-de l'exe et dans le nom du setup). L'icône vient de `assets/logo.jpeg` : `make icons` (`tools/mkicon`) en
+de l'exe et dans le nom du setup). Elle a la forme `X.Y.Z.W`, comme Windows l'exige : `X.Y.Z` la version,
+`W` le numéro de build, chaque nombre ≤ 65535 (`make build` le vérifie). L'icône vient de `assets/logo.jpeg` : `make icons` (`tools/mkicon`) en
 retire le fond, la recadre et en tire `internal/ui/web/logo.png`, les tailles de `assets/winres/` (que
 `make build` intègre à l'exe avec `go-winres`) et `assets/ngblays-game-launcher.ico` (icône de
 l'installeur).

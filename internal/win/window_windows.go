@@ -110,7 +110,7 @@ func frameWndProc(hwnd, msg, wp, lp uintptr) uintptr {
 	switch {
 	case msg == msgTaskbarCreated && msg != 0:
 		call(ev.TaskbarCreated)
-	case msg == msgShowInstance && msg != 0:
+	case msg == msgShowInstance && msg != 0 && uint32(wp) == instanceKey:
 		call(ev.ShowRequested)
 		return 0
 	}

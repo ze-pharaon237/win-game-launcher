@@ -55,8 +55,8 @@ les paramètres) n'est pas touché.
 ## Sans fenêtre
 
 ```bat
-ngblays-game-launcher-setup-0.1.0.exe /S                       :: installation silencieuse, dossier par défaut
-ngblays-game-launcher-setup-0.1.0.exe /S /D=D:\Jeux\ngblays-game-launcher
+ngblays-game-launcher-setup-0.2.0.0.exe /S                       :: installation silencieuse, dossier par défaut
+ngblays-game-launcher-setup-0.2.0.0.exe /S /D=D:\Jeux\ngblays-game-launcher
 "%LOCALAPPDATA%\Programs\ngblays-game-launcher\uninstall.exe" /S   :: désinstallation, réglages gardés
 ```
 

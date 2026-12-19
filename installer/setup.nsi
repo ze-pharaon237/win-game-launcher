@@ -1,6 +1,6 @@
 ; Installeur de NgBlays - Game Launcher (NSIS 3), compilé par make setup dans un conteneur :
 ;
-;   makensis -DVERSION=0.1.0 -DEXE=<ngblays-game-launcher.exe> -DICON=<ngblays-game-launcher.ico> -DOUTFILE=<setup.exe> setup.nsi
+;   makensis -DVERSION=0.2.0.0 -DEXE=<ngblays-game-launcher.exe> -DICON=<ngblays-game-launcher.ico> -DOUTFILE=<setup.exe> setup.nsi
 ;
 ; Installation pour l'utilisateur seul, sans droits d'administrateur. Le dossier est demandé,
 ; par défaut %LOCALAPPDATA%\Programs\ngblays-game-launcher. L'appli range ses réglages, ses jaquettes et
@@ -48,8 +48,9 @@ InstallDir "$LOCALAPPDATA\Programs\${APP_ID}"
 InstallDirRegKey HKCU "${UNINST_KEY}" "InstallLocation"
 BrandingText "${APP_NAME} ${VERSION}"
 
-VIProductVersion "${VERSION}.0"
-VIFileVersion "${VERSION}.0"
+; VERSION a déjà les 4 nombres demandés par Windows (X.Y.Z.W, W = numéro de build).
+VIProductVersion "${VERSION}"
+VIFileVersion "${VERSION}"
 
 ; ---------- Pages ----------
 

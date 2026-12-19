@@ -135,7 +135,7 @@ func Run() {
 	}
 	exeDir := filepath.Dir(exePath)
 	autostart := win.StartedWithWindows()
-	if win.OtherInstance(autostart) {
+	if win.OtherInstance(exeDir, autostart) {
 		return // déjà ouverte : sa fenêtre réapparaît
 	}
 	if err := checkWritable(exeDir); err != nil {

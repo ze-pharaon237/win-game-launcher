@@ -30,7 +30,7 @@ Dans Paramètres > Système :
   console est affiché ; la fenêtre réduite pendant une partie, Windows peut de nouveau se mettre en veille.
   Les réglages d'alimentation ne sont pas modifiés.
 
-L'appli ne s'ouvre qu'une fois, même copiée dans plusieurs dossiers : relancer `ngblays-game-launcher.exe` fait réapparaître la fenêtre
+L'appli ne s'ouvre qu'une fois par dossier : relancer `ngblays-game-launcher.exe` fait réapparaître la fenêtre
 déjà ouverte, même cachée.
 
 Les boutons « Parcourir… » ouvrent la fenêtre de choix de dossier de l'Explorateur Windows, sur le

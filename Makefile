@@ -5,7 +5,7 @@
 APP        := ngblays-game-launcher
 DIST_DIR   := dist
 # Version : une seule source, appVersion dans internal/app/version.go (affichée dans « À propos »,
-# reportée dans les propriétés de l'exe et dans le nom du setup).
+# reportée dans les propriétés de l'exe et dans le nom du setup). Forme X.Y.Z.W, W = numéro de build.
 VERSION    := $(shell sed -n 's/^const appVersion = "\(.*\)"$$/\1/p' internal/app/version.go)
 EXE        := $(DIST_DIR)/$(APP).exe
 SETUP      := $(DIST_DIR)/$(APP)-setup-$(VERSION).exe
@@ -51,10 +51,11 @@ help:
 
 all: tidy test vet setup
 
-# Windows exige des nombres ≤ 65535 dans la version (propriétés de l'exe et du setup).
+# Windows exige 4 nombres ≤ 65535 (propriétés de l'exe et du setup).
 version-check:
-	@echo "$(VERSION)" | grep -Eq '^[0-9]{1,5}(\.[0-9]{1,5}){2,3}$$' \
-	  || { echo "internal/app/version.go : appVersion « $(VERSION) » doit être de la forme X.Y.Z"; exit 1; }
+	@echo "$(VERSION)" | grep -Eq '^[0-9]{1,5}(\.[0-9]{1,5}){3}$$' \
+	  && echo "$(VERSION)" | tr . '\n' | awk '$$1 > 65535 { exit 1 }' \
+	  || { echo "internal/app/version.go : appVersion « $(VERSION) » doit être de la forme X.Y.Z.W (nombres ≤ 65535)"; exit 1; }
 
 tidy:
 	$(GO) mod tidy

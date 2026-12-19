@@ -7,15 +7,15 @@
   "RT_VERSION": {
     "#1": {
       "0000": {
-        "fixed": { "file_version": "0.1.0.0", "product_version": "0.1.0.0" },
+        "fixed": { "file_version": "0.2.0.0", "product_version": "0.2.0.0" },
         "info": {
           "040c": {
             "FileDescription": "NgBlays - Game Launcher",
             "ProductName": "NgBlays - Game Launcher",
             "OriginalFilename": "ngblays-game-launcher.exe",
             "InternalName": "ngblays-game-launcher",
-            "FileVersion": "0.1.0",
-            "ProductVersion": "0.1.0"
+            "FileVersion": "0.2.0.0",
+            "ProductVersion": "0.2.0.0"
           }
         }
       }

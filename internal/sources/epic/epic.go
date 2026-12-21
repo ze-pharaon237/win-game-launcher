@@ -428,6 +428,19 @@ func readEpicLauncherData(dataDir string) (format string, manifests map[string]e
 // IsDataDir indique si dir est un dossier de données du launcher Epic (nouveau ou ancien format).
 func IsDataDir(dir string) bool { return epicDataFormat(dir) != epicFormatNone }
 
+// WatchTarget : où le launcher Epic note ses installations, pour les surveiller. Nouveau
+// launcher : installations.jsonl dans son dossier de données ; ancien : un fichier .item par jeu
+// dans Manifests. ok vaut false si dataDir n'est pas un dossier de données Epic.
+func WatchTarget(dataDir string) (dir string, match func(name string) bool, ok bool) {
+	switch epicDataFormat(dataDir) {
+	case epicFormatNew:
+		return dataDir, func(n string) bool { return strings.EqualFold(n, "installations.jsonl") }, true
+	case epicFormatLegacy:
+		return filepath.Join(dataDir, "Manifests"), func(n string) bool { return strings.HasSuffix(strings.ToLower(n), ".item") }, true
+	}
+	return "", nil, false
+}
+
 // Scan trouve les jeux Epic : ceux des données du launcher (dataDir), puis ceux
 // des dossiers configurés (dirs) que le launcher ne connaît pas à cet endroit.
 func Scan(dataDir string, dirs []string) []game.Game {

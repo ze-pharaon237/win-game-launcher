@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"strings"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -31,19 +32,30 @@ func registerMessage(name string) uintptr {
 }
 
 // OtherInstance indique si l'appli tourne déjà depuis ce dossier, dans cette session (mutex
-// de l'espace Local\). Si oui, et si on n'est pas lancé au démarrage de Windows, sa fenêtre
-// est priée de réapparaître (FrameEvents.ShowRequested).
-func OtherInstance(exeDir string, autostart bool) bool {
+// de l'espace Local\). Si oui, et si on n'est pas lancé au démarrage de Windows (quiet), sa
+// fenêtre est priée de réapparaître (FrameEvents.ShowRequested). wait : temps laissé à l'autre
+// instance pour se fermer (relance après une mise à jour), 0 pour ne pas attendre.
+func OtherInstance(exeDir string, quiet bool, wait time.Duration) bool {
 	h := fnv.New32a()
 	h.Write([]byte(strings.ToLower(exeDir)))
 	instanceKey = h.Sum32()
-	name := fmt.Sprintf(`Local\ngblays-game-launcher-%08x`, instanceKey)
-	_, err := windows.CreateMutex(nil, false, windows.StringToUTF16Ptr(name))
-	// Accès refusé : le mutex existe, créé par une instance lancée en administrateur.
-	if err != windows.ERROR_ALREADY_EXISTS && err != windows.ERROR_ACCESS_DENIED {
-		return false // le mutex reste ouvert jusqu'à la fin du programme
+	name := windows.StringToUTF16Ptr(fmt.Sprintf(`Local\ngblays-game-launcher-%08x`, instanceKey))
+	deadline := time.Now().Add(wait)
+	for {
+		m, err := windows.CreateMutex(nil, false, name)
+		// Accès refusé : le mutex existe, créé par une instance lancée en administrateur.
+		if err != windows.ERROR_ALREADY_EXISTS && err != windows.ERROR_ACCESS_DENIED {
+			return false // le mutex reste ouvert jusqu'à la fin du programme
+		}
+		if time.Now().After(deadline) {
+			break
+		}
+		if m != 0 {
+			windows.CloseHandle(m)
+		}
+		time.Sleep(200 * time.Millisecond)
 	}
-	if !autostart {
+	if !quiet {
 		AllowForeground() // l'autre instance a le droit de passer au premier plan
 		procPostMessageW.Call(hwndBroadcast, msgShowInstance, uintptr(instanceKey), 0)
 	}

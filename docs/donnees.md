@@ -8,10 +8,12 @@ dossier supprime l'appli entièrement.
 | Fichier | Contenu |
 |---|---|
 | `settings.json` | réglages, corrections des jeux, date du dernier lancement de chaque jeu |
+| `games.json` | liste du dernier scan, affichée dès le démarrage en attendant le suivant |
 | `covers.json` | jeu Steam trouvé pour chaque nom de jeu (recherche de jaquettes) |
 | `details.json` | textes des fiches de jeux venus du Steam Store et du Microsoft Store |
 | `covers\` | images des jaquettes, et fonds, logos et icônes des fiches (`hero-…`, `logo-…`, `icon-…`) |
 | `webview\` | données de la fenêtre (WebView2) |
+| `updates\` | nouvelle version téléchargée, en attente d'installation (retirée une fois installée) |
 | `logs\` | journal, `ngblays-game-launcher-AAAA-MM-JJThh.log` (dossier modifiable) |
 
 ## Journal
@@ -28,6 +30,8 @@ Chaque ligne indique sa `source` : la partie de l'appli qui l'a écrite. En plus
 |---|---|
 | `app` | démarrage (avec la version), fermeture, paramètres enregistrés, jeux modifiés, système |
 | `launch` | jeux lancés et comment |
+| `watch` | changements dans les dossiers et launchers surveillés, surveillances impossibles |
+| `update` | vérifications de version, téléchargements et installations des mises à jour |
 | `ui` | erreurs renvoyées à la fenêtre (celles des bandeaux rouges) ; en `debug`, chaque appel de la fenêtre à l'appli |
 | `page` | erreurs JavaScript de la fenêtre, et ses `console.error` / `console.warn` |
 | `go` | messages de la bibliothèque de la fenêtre (WebView2), y compris juste avant qu'elle ferme l'appli |

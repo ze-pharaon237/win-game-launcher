@@ -17,6 +17,9 @@ PORTABLE    = $(DIST_DIR)/$(APP)-portable-$(VERSION).exe
 GO_IMAGE   := golang:1.26-bookworm
 # Image de makensis (NSIS 3) : l'image Go + le paquet nsis (installer/Dockerfile), construite une fois.
 NSIS_IMAGE := ngblays-game-launcher-nsis
+# Image des tests de la page : l'image Playwright de Microsoft + le paquet Python playwright
+# (tests/ui/Dockerfile), construite une fois.
+UITEST_IMAGE := ngblays-game-launcher-uitest
 WINRES     := github.com/tc-hib/go-winres@v0.3.3
 # Ressource Windows (icône + version) : go build l'intègre si elle est à côté de main.go.
 SYSO       := rsrc_windows_amd64.syso
@@ -33,7 +36,7 @@ GO_WIN     := $(DOCKER_RUN) -e GOOS=windows -e GOARCH=amd64 -e CGO_ENABLED=0 $(G
 .DEFAULT_GOAL := help
 # Les cibles écrivent dans les mêmes fichiers (go.mod, .syso, dist/) : jamais en parallèle.
 .NOTPARALLEL:
-.PHONY: help all version-check build-number exe tidy test test-live vet fmt icons build nsis-image setup installer dist \
+.PHONY: help all version-check build-number exe tidy test test-ui test-live vet fmt icons build nsis-image uitest-image setup installer dist \
   clean clean-cache
 
 help:
@@ -45,12 +48,14 @@ help:
 	@echo "make setup       : exe + installeur $(SETUP) (NSIS, sans droits admin) ; alias : make installer"
 	@echo "make dist        : test + vet + setup + $(PORTABLE) + $(DIST_DIR)/SHA256SUMS.txt (ce que publie la release GitHub)"
 	@echo "make test        : tests Go de tous les packages (sous Linux)"
+	@echo "make test-ui     : tests de la page dans Chromium, avec un faux Go (Playwright, tests/ui)"
 	@echo "make test-live   : recherche de jaquettes contre le vrai Steam Store (réseau nécessaire)"
 	@echo "make vet         : go vet pour Linux et pour Windows"
 	@echo "make tidy        : go mod tidy"
 	@echo "make fmt         : gofmt"
 	@echo "make icons       : redessine les icônes depuis assets/logo.jpeg (tools/mkicon)"
 	@echo "make nsis-image  : (re)construit l'image Docker $(NSIS_IMAGE) (installer/Dockerfile)"
+	@echo "make uitest-image: (re)construit l'image Docker $(UITEST_IMAGE) (tests/ui/Dockerfile)"
 	@echo "make clean       : supprime l'exe, les setups, les portables et SHA256SUMS de $(DIST_DIR)/ (garde les données d'essai)"
 	@echo "make clean-cache : supprime le cache Go du projet (.cache/)"
 
@@ -75,6 +80,15 @@ tidy:
 
 test:
 	$(GO) test ./...
+
+# La page telle quelle (index.html + style.css, log.js, app.js), ouverte dans Chromium avec de
+# fausses fonctions go* (tests/ui/stub.js). make test-ui ARGS=update : seulement les tests dont
+# le nom contient « update ».
+test-ui: uitest-image
+	$(DOCKER_RUN) $(UITEST_IMAGE) python3 tests/ui/test_page.py $(ARGS)
+
+uitest-image:
+	docker build -q -t $(UITEST_IMAGE) tests/ui >/dev/null
 
 test-live:
 	$(GO) test -tags live -run TestLiveCovers -v ./internal/media

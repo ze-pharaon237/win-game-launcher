@@ -37,14 +37,28 @@ Les premières versions s'appelaient `GameLauncher.exe`. Installée par-dessus, 
 supprime l'ancien exe et son entrée dans Applications installées, refait les raccourcis et reporte le
 démarrage avec Windows sur `ngblays-game-launcher.exe`.
 
+## Mise à jour depuis l'appli
+
+L'appli sait se mettre à jour elle-même, quand tu le demandes (Paramètres > À propos, voir
+[Mises à jour](parametres.md#mises-à-jour)) : elle télécharge le setup de la nouvelle version, le lance
+sans fenêtre puis se ferme :
+
+```bat
+ngblays-game-launcher-setup-<version>.exe /S /UPDATE [/HIDDEN] /D=<dossier de l'appli>
+```
+
+- `/UPDATE` attend que l'appli soit fermée (30 secondes au plus), ne recrée pas un raccourci que tu as
+  supprimé, et relance l'appli à la fin ;
+- `/HIDDEN` la relance sans ouvrir sa fenêtre (elle était cachée ou réduite).
+
 ## Désinstallation
 
 Depuis Applications installées, ou avec `uninstall.exe` dans le dossier de l'appli.
 
 | Toujours supprimé | Seulement si « Réglages, jaquettes et journaux » est coché (décoché par défaut) |
 |---|---|
-| `ngblays-game-launcher.exe`, `uninstall.exe` | `settings.json`, `covers.json`, `details.json` |
-| `webview\` (cache de la fenêtre) | `covers\` |
+| `ngblays-game-launcher.exe`, `uninstall.exe` | `settings.json`, `games.json`, `covers.json`, `details.json` |
+| `webview\` (cache de la fenêtre), `updates\` | `covers\` |
 | raccourcis du menu Démarrer et du Bureau | journaux du dossier `logs\` de l'appli |
 | entrée de Applications installées | |
 | démarrage avec Windows, s'il était activé | |

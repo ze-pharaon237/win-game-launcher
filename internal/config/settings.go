@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"gamelauncher/internal/files"
 	"gamelauncher/internal/logging"
@@ -29,6 +30,7 @@ type Settings struct {
 	Shortcuts ShortcutSettings    `json:"shortcuts"`
 	Covers    CoverSettings       `json:"covers"`
 	Log       LogSettings         `json:"log"`
+	Updates   UpdateSettings      `json:"updates"`
 	Display   DisplaySettings     `json:"display"`
 	Overrides map[string]Override `json:"overrides,omitempty"`
 	Played    map[string]int64    `json:"played,omitempty"` // dernier lancement de chaque jeu (secondes Unix)
@@ -73,6 +75,33 @@ type SystemSettings struct {
 	StartHidden    bool `json:"startHidden"`    // lancée avec Windows : sans ouvrir la fenêtre
 	KeepAwake      bool `json:"keepAwake"`      // pas de mise en veille en mode console
 	KeepScreenOn   bool `json:"keepScreenOn"`   // écran allumé aussi, en mode console
+	WatchGames     bool `json:"watchGames"`     // nouveaux jeux ajoutés tout seuls (dossiers et launchers surveillés)
+}
+
+// UpdateSettings : recherche d'une nouvelle version (releases GitHub du dépôt).
+type UpdateSettings struct {
+	Auto      bool   `json:"auto"`                // vérifier sans qu'on le demande
+	When      string `json:"when"`                // intervalle : startup (à chaque démarrage), 1h, 6h, daily (une fois par jour)
+	Action    string `json:"action"`              // notify (prévenir) ou download (télécharger, sans installer)
+	LastCheck int64  `json:"lastCheck,omitempty"` // dernière vérification réussie (secondes Unix), notée par l'appli
+}
+
+var (
+	updateWhen    = map[string]bool{"startup": true, "1h": true, "6h": true, "daily": true}
+	updateActions = map[string]bool{"notify": true, "download": true}
+)
+
+// Interval : temps entre deux vérifications automatiques ; 0 pour « à chaque démarrage ».
+func (u UpdateSettings) Interval() time.Duration {
+	switch u.When {
+	case "1h":
+		return time.Hour
+	case "6h":
+		return 6 * time.Hour
+	case "daily":
+		return 24 * time.Hour
+	}
+	return 0
 }
 
 // EffectsSettings : effets visuels de l'interface, chacun désactivable.
@@ -175,7 +204,7 @@ func Defaults() Settings {
 		BattleNet: StoreSettings{Enabled: true, Registry: true},
 		Windows:   WindowsSettings{Enabled: true},
 		Launch:    LaunchSettings{Minimize: true},
-		System:    SystemSettings{Tray: true, StartHidden: true, KeepAwake: true, KeepScreenOn: true},
+		System:    SystemSettings{Tray: true, StartHidden: true, KeepAwake: true, KeepScreenOn: true, WatchGames: true},
 		Effects: EffectsSettings{LaunchAnimation: true, GameColor: true, Tilt: true, Cascade: true,
 			ConsoleMotion: true, Recent: true, ConsoleShape: "flat", Wave: true, DepthOfField: true,
 			Inertia: true, DirectionalBg: true, Reflection: true, Lift: liftDefault,
@@ -183,6 +212,7 @@ func Defaults() Settings {
 		Shortcuts: defaultShortcuts(),
 		Covers:    CoverSettings{SteamSearch: true},
 		Log:       LogSettings{Level: "info"},
+		Updates:   UpdateSettings{Auto: true, When: "daily", Action: "notify"},
 		Display:   DisplaySettings{}.Normalized(),
 	}
 }
@@ -294,6 +324,12 @@ func (s Settings) Normalized() Settings {
 	s.Effects.Scale = max(0, min(scaleMax, s.Effects.Scale))
 	s.Effects.NeighborScale = max(0, min(neighborScaleMax, s.Effects.NeighborScale))
 	s.Shortcuts = s.Shortcuts.Normalized()
+	if !updateWhen[s.Updates.When] {
+		s.Updates.When = "daily"
+	}
+	if !updateActions[s.Updates.Action] {
+		s.Updates.Action = "notify"
+	}
 	return s
 }
 

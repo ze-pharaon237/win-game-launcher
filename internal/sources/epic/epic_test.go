@@ -159,3 +159,23 @@ func TestEpicCatalogDetails(t *testing.T) {
 		t.Fatalf("une description qui répète le titre doit être ignorée : %+v", got["it2"])
 	}
 }
+
+func TestWatchTarget(t *testing.T) {
+	root := t.TempDir()
+	newDir := filepath.Join(root, "com.epicgames.eglv2")
+	writeFile(t, filepath.Join(newDir, "installations.jsonl"), `{"version":1}`, 0)
+	legacy := filepath.Join(root, "Data")
+	writeFile(t, filepath.Join(legacy, "Manifests", "a.item"), "{}", 0)
+
+	dir, match, ok := WatchTarget(newDir)
+	if !ok || dir != newDir || !match("Installations.jsonl") || match("cache") {
+		t.Errorf("nouveau launcher : %q %v", dir, ok)
+	}
+	dir, match, ok = WatchTarget(legacy)
+	if !ok || dir != filepath.Join(legacy, "Manifests") || !match("ABC.item") || match("ABC.item.tmp") {
+		t.Errorf("ancien launcher : %q %v", dir, ok)
+	}
+	if _, _, ok := WatchTarget(filepath.Join(root, "absent")); ok {
+		t.Error("dossier absent : rien à surveiller")
+	}
+}

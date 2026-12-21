@@ -8,11 +8,19 @@ import (
 
 // ShortcutSettings : raccourcis clavier, sous la forme « Ctrl+Alt+G » ; vide =
 // raccourci désactivé. Plein écran et compteur d'images agissent dans la
-// fenêtre ; ShowWindow marche partout dans Windows (RegisterHotKey).
+// fenêtre ; ShowWindow et MinimizeWindow marchent partout dans Windows
+// (RegisterHotKey). Ces deux-là peuvent être le même raccourci : il réduit la
+// fenêtre si elle est au premier plan, et la fait apparaître sinon.
 type ShortcutSettings struct {
-	Fullscreen string `json:"fullscreen"` // plein écran (mode console)
-	FPS        string `json:"fps"`        // compteur d'images par seconde
-	ShowWindow string `json:"showWindow"` // faire apparaître la fenêtre au premier plan, même réduite
+	Fullscreen     string `json:"fullscreen"`     // plein écran (mode console)
+	FPS            string `json:"fps"`            // compteur d'images par seconde
+	ShowWindow     string `json:"showWindow"`     // faire apparaître la fenêtre au premier plan, même réduite
+	MinimizeWindow string `json:"minimizeWindow"` // réduire la fenêtre (comme son bouton —)
+}
+
+// ToggleWindow : « afficher » et « réduire » la fenêtre sont le même raccourci.
+func (sc ShortcutSettings) ToggleWindow() bool {
+	return sc.ShowWindow != "" && sc.ShowWindow == sc.MinimizeWindow
 }
 
 func defaultShortcuts() ShortcutSettings {
@@ -135,7 +143,7 @@ var reservedShortcuts = map[string]string{
 
 // Normalized écrit chaque raccourci valide sous sa forme habituelle (« ctrl + alt + g » → « Ctrl+Alt+G »).
 func (sc ShortcutSettings) Normalized() ShortcutSettings {
-	for _, p := range []*string{&sc.Fullscreen, &sc.FPS, &sc.ShowWindow} {
+	for _, p := range []*string{&sc.Fullscreen, &sc.FPS, &sc.ShowWindow, &sc.MinimizeWindow} {
 		*p = strings.TrimSpace(*p)
 		if s, err := ParseShortcut(*p); *p != "" && err == nil {
 			*p = s.String()
@@ -144,11 +152,17 @@ func (sc ShortcutSettings) Normalized() ShortcutSettings {
 	return sc
 }
 
-// Check vérifie les raccourcis : touches connues, pas de doublon, pas de touche déjà prise.
+// Check vérifie les raccourcis : touches connues, pas de doublon (sauf « afficher » et
+// « réduire » la fenêtre, qui alternent alors), pas de touche déjà prise.
 func (sc ShortcutSettings) Check() error {
 	seen := map[string]string{}
+	minimize := sc.MinimizeWindow
+	if sc.ToggleWindow() {
+		minimize = "" // même raccourci que « afficher la fenêtre », déjà vérifié
+	}
 	for _, f := range []struct{ what, text string }{
 		{"plein écran", sc.Fullscreen}, {"compteur d'images", sc.FPS}, {"afficher la fenêtre", sc.ShowWindow},
+		{"réduire la fenêtre", minimize},
 	} {
 		if f.text == "" {
 			continue

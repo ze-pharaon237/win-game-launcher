@@ -66,6 +66,11 @@ Réglables dans Paramètres > Raccourcis clavier (clic dans la case, puis la tou
 | Plein écran | `F11` | mode console |
 | Compteur d'images | `F3` | images par seconde et image la plus longue, en bas à gauche |
 | Afficher la fenêtre | `Ctrl+Alt+G` | partout dans Windows, même fenêtre réduite : elle revient au premier plan |
+| Réduire la fenêtre | aucun | partout dans Windows, comme le bouton — de l'en-tête |
+
+« Afficher » et « Réduire la fenêtre » peuvent être le même raccourci : il réduit la fenêtre si elle est au
+premier plan, et la fait apparaître sinon.
 
 Une lettre, un chiffre ou une flèche demande Ctrl, Alt ou Win. Un raccourci global déjà pris par un autre
-programme est refusé à l'enregistrement.
+programme est refusé à l'enregistrement. Pendant la saisie d'un raccourci, les raccourcis globaux de l'appli
+sont suspendus.

@@ -115,15 +115,21 @@ func (a *app) coverPass(list, todo []game.Game, steamRoot string) {
 	defer a.coverMu.Unlock()
 
 	// Jeux dont la jaquette est en cours : l'interface les distingue des jeux
-	// sans jaquette. Chaque envoi remplace la liste précédente ; wait : secondes
-	// de pause imposées par le Steam Store (trop de requêtes), 0 sinon.
+	// sans jaquette. Chaque envoi remplace la liste précédente ; wait : pause
+	// imposée par le Steam Store (trop de requêtes), 0 sinon. La page reçoit sa
+	// fin (until, millisecondes Unix) : juste même si le message lui arrive plus
+	// tard (fenêtre réduite, voir pageQueue).
 	pending := media.CoverPending(list, todo, a.images.HasFailed)
-	sendPending := func(wait int) {
+	sendPending := func(wait time.Duration) {
 		ids := make([]string, 0, len(pending))
 		for id := range pending {
 			ids = append(ids, id)
 		}
-		a.eval("onCoverPending", map[string]any{"ids": ids, "wait": wait})
+		until := int64(0)
+		if wait > 0 {
+			until = time.Now().Add(wait).UnixMilli()
+		}
+		a.eval("onCoverPending", map[string]any{"ids": ids, "until": until})
 	}
 	sendPending(0)
 
@@ -178,7 +184,7 @@ func (a *app) coverPass(list, todo []game.Game, steamRoot string) {
 			if errors.Is(err, media.ErrRateLimited) && waits < 3 {
 				waits++
 				logging.Warn("covers", "", "%v : pause d'une minute avant de reprendre (%q)", err, g.Name)
-				sendPending(int(time.Minute / time.Second))
+				sendPending(time.Minute)
 				time.Sleep(time.Minute)
 				sendPending(0)
 				i-- // même jeu

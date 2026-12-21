@@ -9,8 +9,8 @@
 internal/
 ├── app/        l'appli : fenêtre WebView2, fonctions appelées par la page, scan et jaquettes
 │               en arrière-plan ; assemble tous les autres packages
-├── win/        tous les appels à Windows : fenêtre sans barre de titre, plein écran, raccourci
-│               global, icône de notification, instance unique, démarrage avec Windows,
+├── win/        tous les appels à Windows : fenêtre sans barre de titre, plein écran, raccourcis
+│               globaux, icône de notification, instance unique, démarrage avec Windows,
 │               anti-veille, choix de dossier, registre, paquets du Microsoft Store
 ├── config/     settings.json : réglages, raccourcis, corrections faites à la main
 ├── library/    la bibliothèque : réunit les jeux de toutes les sources, applique les corrections

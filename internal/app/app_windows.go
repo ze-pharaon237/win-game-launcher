@@ -50,11 +50,18 @@ type app struct {
 	sleep  *pageSleep     // page en pause fenêtre réduite ou cachée ; nil : impossible
 	queue  pageQueue      // messages pour la page gardés pendant ce temps
 
-	mu       sync.Mutex
-	settings config.Settings
-	games    map[string]game.Game
-	scanning bool
-	rescan   bool // paramètres changés pendant un scan : on recommence à la fin
+	mu           sync.Mutex
+	settings     config.Settings
+	games        map[string]game.Game
+	scanning     bool
+	rescan       bool        // scan demandé pendant un scan : on recommence à la fin
+	rescanManual bool        // … demandé par la page ou les réglages (pas seulement la surveillance)
+	gamesPath    string      // games.json : liste du dernier scan
+	cachedList   []game.Game // liste de games.json, pour la page, jusqu'à la fin du premier scan
+	lastCache    []byte      // contenu de games.json écrit au dernier scan
+
+	watcher watcher // nouveaux jeux détectés tout seuls (watch_windows.go)
+	upd     updater // nouvelle version (update_windows.go)
 
 	detailsBusy map[string]bool  // fiches en cours de préparation
 	sizes       map[string]int64 // taille du dossier de chaque jeu, calculée à l'ouverture de sa fiche
@@ -96,10 +103,12 @@ func fatal(msg string) {
 // Tout ce que l'appli écrit est dans son propre dossier, à côté de ngblays-game-launcher.exe :
 //
 //	settings.json   réglages
+//	games.json      liste du dernier scan, affichée dès le démarrage
 //	covers.json     jeu Steam trouvé pour chaque nom de jeu
 //	details.json    textes des fiches de jeux (Steam Store)
 //	covers\         images des jaquettes
 //	webview\        données de la fenêtre (WebView2)
+//	updates\        nouvelle version téléchargée, vidé au démarrage
 //	logs\           journal, ngblays-game-launcher-AAAA-MM-JJThh.log (dossier modifiable
 //	                dans les paramètres)
 //
@@ -127,7 +136,12 @@ func Run(version string) {
 	}
 	exeDir := filepath.Dir(exePath)
 	autostart := win.StartedWithWindows()
-	if win.OtherInstance(exeDir, autostart) {
+	// Relancée par une mise à jour : l'instance précédente est peut-être encore en train de se fermer.
+	wait := time.Duration(0)
+	if hasArg(argUpdated) {
+		wait = 20 * time.Second
+	}
+	if win.OtherInstance(exeDir, autostart || hasArg(argHidden), wait) {
 		return // déjà ouverte : sa fenêtre réapparaît
 	}
 	if err := checkWritable(exeDir); err != nil {
@@ -137,6 +151,7 @@ func Run(version string) {
 
 	a := &app{
 		settingsPath: filepath.Join(exeDir, "settings.json"),
+		gamesPath:    filepath.Join(exeDir, "games.json"),
 		exeDir:       exeDir,
 		http:         &http.Client{Timeout: 15 * time.Second},
 		winState:     -1,
@@ -162,6 +177,7 @@ func Run(version string) {
 		fatal(fmt.Sprintf("Impossible de démarrer le serveur local des jaquettes : %v", err))
 	}
 	a.images.BaseURL = "http://" + ln.Addr().String() + "/covers/"
+	a.loadGamesCache() // après BaseURL : adresses des jaquettes en cache
 	go func() {
 		srv := &http.Server{Handler: a.images, ReadHeaderTimeout: 5 * time.Second}
 		if err := srv.Serve(ln); err != nil {
@@ -198,7 +214,8 @@ func Run(version string) {
 	}
 	defer a.tray.Show(false, false)
 	// Lancée avec Windows : directement dans la zone de notification (ou réduite, sans icône).
-	if sys := a.settings.System; autostart && sys.Autostart && sys.StartHidden {
+	// De même après une mise à jour installée fenêtre cachée.
+	if sys := a.settings.System; autostart && sys.Autostart && sys.StartHidden || hasArg(argHidden) {
 		if sys.Tray {
 			a.hideWindow()
 		} else {
@@ -216,6 +233,7 @@ func Run(version string) {
 
 	for name, fn := range map[string]any{
 		"goScan":          a.startScan,
+		"goCachedGames":   a.cachedGames,
 		"goLaunch":        a.launch,
 		"goOpenFolder":    a.openFolder,
 		"goOpenLog":       a.openLog,
@@ -236,6 +254,10 @@ func Run(version string) {
 		"goWindow":        a.windowAction,
 		"goWindowMaxed":   a.windowMaximized,
 		"goPauseHotkeys":  a.pauseHotkeys,
+		"goGetUpdate":     a.updateView,
+		"goCheckUpdate":   a.checkUpdate,
+		"goInstallUpdate": a.installUpdate,
+		"goOpenRelease":   a.openRelease,
 	} {
 		if err := a.bind(name, fn); err != nil {
 			fatal(fmt.Sprintf("Erreur interne (%s) : %v", name, err))
@@ -246,6 +268,7 @@ func Run(version string) {
 		fatal(fmt.Sprintf("Erreur interne (goLog) : %v", err))
 	}
 	w.SetHtml(ui.Page(appVersion))
+	a.startUpdates()
 	w.Run()
 	logging.Info("app", "", "fermeture")
 }

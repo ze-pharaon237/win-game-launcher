@@ -12,6 +12,7 @@ make dist       # tests + go vet + setup + dist/ngblays-game-launcher-portable-<
                 #   + dist/SHA256SUMS.txt (ce que publie la release GitHub)
 make all        # go mod tidy + tests + go vet + exe + setup
 make test       # tests seulement
+make test-ui    # tests de la page dans Chromium (Playwright)
 make vet        # go vet pour Linux et pour Windows
 make icons      # redessine les icônes depuis assets/logo.jpeg
 make clean      # supprime l'exe, les setups, les portables et SHA256SUMS.txt (garde les réglages d'essai de dist/)
@@ -52,6 +53,13 @@ Ce que fait l'installeur : [Installer](installer.md).
 `make test` lance les tests de tous les packages (sous Linux, dans le conteneur), et `make vet` lance
 `go vet` pour Linux puis pour Windows. Le code propre à Windows (`internal/app/*_windows.go`,
 `internal/win`) n'a pas de tests : il est seulement compilé.
+
+`make test-ui` ouvre la page (`internal/ui/web/index.html` et ses fichiers) dans Chromium, avec de
+fausses fonctions `go*` (`tests/ui/stub.js`), et vérifie ce qu'elle affiche et ce qu'elle envoie à Go
+(`tests/ui/test_page.py`) : liste du dernier scan puis résultat du scan, mises à jour, paramètres
+enregistrés. L'image `ngblays-game-launcher-uitest` (`tests/ui/Dockerfile` : l'image Playwright de
+Microsoft avec le paquet Python `playwright`) est construite au premier lancement. `make test-ui
+ARGS=update` ne lance que les tests dont le nom contient « update ».
 
 Pour tester la recherche de jaquettes contre le vrai Steam Store (réseau nécessaire) :
 

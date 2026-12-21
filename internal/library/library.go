@@ -31,7 +31,8 @@ type Env struct {
 	Store         map[string]game.StoreProduct // jeux Windows : fiches du Microsoft Store en cache (details.json)
 }
 
-func steamRoots(s config.Settings, env Env) []string {
+// SteamRoots : dossier de Steam (réglé ou trouvé dans le registre), puis les bibliothèques ajoutées à la main.
+func SteamRoots(s config.Settings, env Env) []string {
 	root := s.Steam.Path
 	if root == "" {
 		root = env.SteamAutoPath
@@ -48,7 +49,7 @@ func steamRoots(s config.Settings, env Env) []string {
 func Scan(s config.Settings, env Env) []game.Game {
 	var games []game.Game
 	if s.Steam.Enabled {
-		games = append(games, steam.Scan(steamRoots(s, env))...)
+		games = append(games, steam.Scan(SteamRoots(s, env))...)
 	}
 	if s.Epic.Enabled {
 		dataDir := s.Epic.DataDir
@@ -89,13 +90,7 @@ func Scan(s config.Settings, env Env) []game.Game {
 		if games[i].Source != "other" || games[i].Label == "" {
 			games[i].Label = storeLabels[games[i].Source]
 		}
-		o, ok := s.Overrides[games[i].ID]
-		if !ok && games[i].Source == "epic" && games[i].InstallDir != "" {
-			// Jeu Epic d'abord reconnu par son dossier, maintenant par son identifiant
-			// (données du nouveau launcher Epic) : on garde la correction faite à l'époque.
-			o = s.Overrides["dir:"+files.PathKey(games[i].InstallDir)]
-		}
-		applyOverride(&games[i], o)
+		applyOverride(&games[i], overrideFor(s, games[i]))
 		games[i].InstalledAt = win.DirCreated(games[i].InstallDir)
 		games[i].LastPlayed = s.Played[games[i].ID]
 	}
@@ -116,6 +111,17 @@ func Scan(s config.Settings, env Env) []game.Game {
 
 var storeLabels = map[string]string{
 	"steam": "Steam", "epic": "Epic", "ubisoft": "Ubisoft", "battlenet": "Battle.net", "windows": "Windows", "other": "Autre",
+}
+
+// overrideFor renvoie les corrections faites à la main sur le jeu g.
+func overrideFor(s config.Settings, g game.Game) config.Override {
+	o, ok := s.Overrides[g.ID]
+	if !ok && g.Source == "epic" && g.InstallDir != "" {
+		// Jeu Epic d'abord reconnu par son dossier, maintenant par son identifiant
+		// (données du nouveau launcher Epic) : on garde la correction faite à l'époque.
+		o = s.Overrides["dir:"+files.PathKey(g.InstallDir)]
+	}
+	return o
 }
 
 func applyOverride(g *game.Game, o config.Override) {

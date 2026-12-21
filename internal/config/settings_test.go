@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCleanPathList(t *testing.T) {
@@ -81,5 +82,28 @@ func TestEffectsDefaults(t *testing.T) {
 	got, err := Load(path)
 	if err != nil || got.Effects.Tilt || !got.Effects.Cascade || got.Display.Sort != "played" {
 		t.Errorf("relu : %+v %v", got, err)
+	}
+}
+
+func TestUpdateAndWatchDefaults(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	// Réglages d'une version précédente : sans « updates » ni « watchGames ».
+	writeFile(t, path, `{"system":{"tray":true}}`, 0)
+	s, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s = s.Normalized()
+	if !s.System.WatchGames || !s.Updates.Auto || s.Updates.When != "daily" || s.Updates.Action != "notify" {
+		t.Errorf("valeurs par défaut : system=%+v updates=%+v", s.System, s.Updates)
+	}
+	s.Updates = UpdateSettings{Auto: false, When: "hourly", Action: "install"}
+	if n := s.Normalized().Updates; n.Auto || n.When != "daily" || n.Action != "notify" {
+		t.Errorf("valeurs inconnues : %+v", n)
+	}
+	for when, want := range map[string]time.Duration{"startup": 0, "1h": time.Hour, "6h": 6 * time.Hour, "daily": 24 * time.Hour} {
+		if got := (UpdateSettings{When: when}).Interval(); got != want {
+			t.Errorf("Interval(%s) = %v", when, got)
+		}
 	}
 }

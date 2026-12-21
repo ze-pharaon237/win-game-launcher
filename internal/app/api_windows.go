@@ -188,6 +188,7 @@ func (a *app) saveSettings(in config.Settings) ([]string, error) {
 	s.Overrides = a.settings.Overrides
 	s.Played = a.settings.Played
 	s.Display = a.settings.Display // réglé depuis la bibliothèque, pas depuis cette page
+	s.Updates.LastCheck = a.settings.Updates.LastCheck
 	if err := config.Save(a.settingsPath, s); err != nil {
 		a.mu.Unlock()
 		return nil, fmt.Errorf("impossible d'enregistrer les paramètres : %v", err)

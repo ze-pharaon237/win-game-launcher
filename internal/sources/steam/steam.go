@@ -116,31 +116,10 @@ func steamLibraryRoot(p string) string {
 // sont trouvées dans steamapps\libraryfolders.vdf, qui n'existe que dans le
 // dossier de Steam.
 func Scan(roots []string) []game.Game {
-	var libraries []string
-	for _, r := range roots {
-		r = steamLibraryRoot(r)
-		if !files.IsDir(filepath.Join(r, "steamapps")) {
-			logging.Warn("steam", r, "pas de dossier steamapps ici")
-			continue
-		}
-		libraries = append(libraries, r)
-		if data, err := os.ReadFile(filepath.Join(r, "steamapps", "libraryfolders.vdf")); err == nil {
-			if paths, err := parseLibraryFolders(string(data)); err == nil {
-				libraries = append(libraries, paths...)
-			} else {
-				logging.Warn("steam", r, "libraryfolders.vdf illisible : %v", err)
-			}
-		}
-	}
-
-	seenLib := map[string]bool{}
+	libraries := findLibraries(roots, true)
 	seenApp := map[string]bool{}
 	var games []game.Game
 	for _, lib := range libraries {
-		if seenLib[files.PathKey(lib)] {
-			continue
-		}
-		seenLib[files.PathKey(lib)] = true
 		steamapps := filepath.Join(lib, "steamapps")
 		for _, f := range files.List(steamapps, "appmanifest_", ".acf") {
 			data, err := os.ReadFile(f)
@@ -159,6 +138,47 @@ func Scan(roots []string) []game.Game {
 			games = append(games, steamGame(m, filepath.Join(steamapps, "common", m.InstallDir)))
 		}
 	}
-	logging.Info("steam", "", "%d jeux Steam trouvés dans %d bibliothèques", len(games), len(seenLib))
+	logging.Info("steam", "", "%d jeux Steam trouvés dans %d bibliothèques", len(games), len(libraries))
 	return games
+}
+
+// Libraries renvoie les bibliothèques Steam (dossiers qui contiennent steamapps), sans doublon :
+// celles de roots et celles que libraryfolders.vdf déclare. Sans rien noter dans le journal.
+func Libraries(roots []string) []string { return findLibraries(roots, false) }
+
+func findLibraries(roots []string, warn bool) []string {
+	var found []string
+	for _, r := range roots {
+		r = steamLibraryRoot(r)
+		if !files.IsDir(filepath.Join(r, "steamapps")) {
+			if warn {
+				logging.Warn("steam", r, "pas de dossier steamapps ici")
+			}
+			continue
+		}
+		found = append(found, r)
+		if data, err := os.ReadFile(filepath.Join(r, "steamapps", "libraryfolders.vdf")); err == nil {
+			if paths, err := parseLibraryFolders(string(data)); err == nil {
+				found = append(found, paths...)
+			} else if warn {
+				logging.Warn("steam", r, "libraryfolders.vdf illisible : %v", err)
+			}
+		}
+	}
+	var libraries []string
+	seen := map[string]bool{}
+	for _, lib := range found {
+		if !seen[files.PathKey(lib)] {
+			seen[files.PathKey(lib)] = true
+			libraries = append(libraries, lib)
+		}
+	}
+	return libraries
+}
+
+// WatchedFile : fichiers de steamapps dont un changement peut ajouter ou retirer un jeu
+// (manifestes des jeux, liste des bibliothèques).
+func WatchedFile(name string) bool {
+	n := strings.ToLower(name)
+	return n == "libraryfolders.vdf" || strings.HasPrefix(n, "appmanifest_") && strings.HasSuffix(n, ".acf")
 }

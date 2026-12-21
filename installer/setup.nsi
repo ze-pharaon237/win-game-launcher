@@ -7,6 +7,14 @@
 ; son journal à côté de son exe : le dossier choisi doit être accessible en écriture (pas
 ; Program Files), ce que la page du dossier vérifie.
 ;
+;
+; Mise à jour lancée par l'appli (Paramètres > À propos, internal/app/update_windows.go) :
+;
+;   setup.exe /S /UPDATE [/HIDDEN] /D=<dossier de l'appli>
+;
+; /UPDATE attend que l'appli se ferme (30 s au plus), ne recrée pas les raccourcis supprimés et
+; relance l'appli à la fin (--updated) ; /HIDDEN la relance sans ouvrir sa fenêtre (--hidden).
+;
 ; Désinstallation : l'exe, les raccourcis, le cache de la fenêtre (webview\) et les entrées du
 ; registre sont supprimés ; les réglages, les jaquettes et les journaux seulement si la case est
 ; cochée (décochée par défaut, et en désinstallation silencieuse).
@@ -40,6 +48,10 @@ RequestExecutionLevel user
 !include LogicLib.nsh
 !include x64.nsh
 !include FileFunc.nsh
+
+; Options de la ligne de commande (lues par .onInit).
+Var Update ; 1 : mise à jour lancée par l'appli (/UPDATE)
+Var Hidden ; 1 : relancer l'appli sans ouvrir sa fenêtre (/HIDDEN)
 
 Name "${APP_NAME}"
 OutFile "${OUTFILE}"
@@ -100,12 +112,20 @@ VIAddVersionKey /LANG=${LANG_FRENCH} "LegalCopyright" ""
 ; CheckNotRunning attend que l'appli soit fermée : un exe en cours d'exécution ne peut pas être
 ; ouvert en écriture. Annuler interrompt l'installation (ou reste sur la page du dossier).
 ; L'exe des premières versions (OLD_APP_EXE) est vérifié aussi : la mise à jour le supprime.
+; Mise à jour lancée par l'appli (/UPDATE) : elle est en train de se fermer, on l'attend d'abord.
 !macro WAIT_CLOSED exe label
   ${If} ${FileExists} "$INSTDIR\${exe}"
+    StrCpy $R9 0
     ${label}:
     ClearErrors
     FileOpen $0 "$INSTDIR\${exe}" a
     ${If} ${Errors}
+      ${If} $Update == 1
+      ${AndIf} $R9 < 60
+        IntOp $R9 $R9 + 1
+        Sleep 500
+        Goto ${label}
+      ${EndIf}
       MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${APP_NAME} est ouvert. Ferme-le, puis clique sur Réessayer.$\r$\n$\r$\n\
         S'il est caché à côté de l'horloge : clic droit sur son icône, puis Quitter." /SD IDCANCEL IDRETRY ${label}
       Abort
@@ -159,6 +179,17 @@ Function CheckWebView2
 FunctionEnd
 
 Function .onInit
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/UPDATE" $R1
+  ${IfNot} ${Errors}
+    StrCpy $Update 1
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $R0 "/HIDDEN" $R1
+  ${IfNot} ${Errors}
+    StrCpy $Hidden 1
+  ${EndIf}
   ${IfNot} ${RunningX64}
     MessageBox MB_OK|MB_ICONSTOP "${APP_NAME} demande Windows 10 ou 11 en 64 bits." /SD IDOK
     Abort
@@ -217,13 +248,31 @@ Section "${APP_NAME}" SecApp
   WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" $0
 SectionEnd
 
+; Mise à jour lancée par l'appli : un raccourci supprimé par l'utilisateur n'est pas recréé.
 Section "Raccourci dans le menu Démarrer" SecStartMenu
-  CreateShortcut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}"
+  ${If} $Update != 1
+  ${OrIf} ${FileExists} "$SMPROGRAMS\${APP_NAME}.lnk"
+    CreateShortcut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}"
+  ${EndIf}
 SectionEnd
 
 Section "Raccourci sur le Bureau" SecDesktop
-  CreateShortcut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}"
+  ${If} $Update != 1
+  ${OrIf} ${FileExists} "$DESKTOP\${APP_NAME}.lnk"
+    CreateShortcut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}"
+  ${EndIf}
 SectionEnd
+
+; Mise à jour lancée par l'appli : elle revient toute seule, dans l'état où elle était.
+Function .onInstSuccess
+  ${If} $Update == 1
+    ${If} $Hidden == 1
+      Exec '"$INSTDIR\${APP_EXE}" --updated --hidden'
+    ${Else}
+      Exec '"$INSTDIR\${APP_EXE}" --updated'
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
 
 ; ---------- Désinstallation ----------
 
@@ -236,6 +285,7 @@ Section "un.${APP_NAME}" SecUnApp
   Delete "$INSTDIR\${APP_EXE}"
   Delete "$INSTDIR\uninstall.exe"
   RMDir /r "$INSTDIR\webview" ; cache de la fenêtre (WebView2), sans réglage de l'utilisateur
+  RMDir /r "$INSTDIR\updates" ; nouvelle version téléchargée par l'appli, pas encore installée
   Delete "$SMPROGRAMS\${APP_NAME}.lnk"
   Delete "$DESKTOP\${APP_NAME}.lnk"
   ; Démarrage avec Windows activé dans l'appli : retiré s'il lance cet exe-là.
@@ -254,6 +304,8 @@ Section /o "un.Réglages, jaquettes et journaux" SecUnData
   Delete "$INSTDIR\covers.json"
   Delete "$INSTDIR\details.json"
   Delete "$INSTDIR\details.json.tmp"
+  Delete "$INSTDIR\games.json"
+  Delete "$INSTDIR\games.json.tmp"
   RMDir /r "$INSTDIR\covers"
   Delete "$INSTDIR\logs\${APP_ID}-*.log"
   RMDir "$INSTDIR\logs" ; seulement s'il est vide

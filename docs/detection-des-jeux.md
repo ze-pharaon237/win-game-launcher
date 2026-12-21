@@ -2,6 +2,10 @@
 
 [← Sommaire](../README.md)
 
+La liste du dernier scan est gardée dans `games.json` : elle s'affiche dès l'ouverture de l'appli, et la
+recherche, lancée aussitôt en arrière-plan, la remplace (le message « Recherche des jeux… » reste affiché
+en haut pendant ce temps). Un disque de jeux en veille ou sur le réseau ne retarde donc plus l'affichage.
+
 **Steam** : le dossier de Steam (trouvé dans le registre, ou indiqué dans les paramètres), puis
 toutes les bibliothèques de `steamapps\libraryfolders.vdf` et celles ajoutées à la main. Chaque
 `appmanifest_*.acf` correspond à un jeu, qui est lancé par `steam://rungameid/<id>`.
@@ -81,3 +85,32 @@ Un jeu lancé directement démarre dans son propre dossier. Certains jeux Epic r
 sans passer par le launcher Epic. Dans ce cas, il faut qu'Epic les retrouve : dans le launcher,
 « Installer », choisir le dossier parent du jeu, et Epic vérifie les fichiers au lieu de tout
 retélécharger.
+
+## Nouveaux jeux détectés tout seuls
+
+Avec « Ajouter tout seuls les jeux installés » (Paramètres > Système, activé par défaut), l'appli
+surveille les endroits où un nouveau jeu apparaît :
+
+| Où | Ce qui est surveillé |
+|---|---|
+| Dossiers configurés (autres jeux, dossiers Epic, Ubisoft, Battle.net) | seulement leur **premier niveau** : un dossier ajouté, retiré ou renommé. Une sauvegarde écrite dans le dossier d'un jeu ne compte pas |
+| Steam | `appmanifest_*.acf` et `libraryfolders.vdf` dans `steamapps` de chaque bibliothèque |
+| Epic | `installations.jsonl` (nouveau launcher) ou `Manifests\*.item` (ancien) |
+| Ubisoft Connect | `HKLM\SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs` |
+| Battle.net | les programmes installés (`…\CurrentVersion\Uninstall`, 32 et 64 bits) : toute installation compte |
+
+Les changements sont regroupés : la recherche part 20 secondes après le dernier changement, au plus tard
+3 minutes après le premier (un téléchargement Steam réécrit sans arrêt son `appmanifest`), et jamais moins
+d'une minute après la précédente. Si la liste n'a pas changé, la fenêtre n'est pas touchée.
+
+Un jeu copié ou décompressé dans un dossier surveillé : son dossier apparaît tout de suite, son exe parfois
+bien plus tard. Tant que ce dossier ne donne pas de jeu, la recherche est refaite de temps en temps (toutes
+les minutes, puis toutes les 3, puis toutes les 10), pendant 6 heures au plus.
+
+Les jeux Windows (Microsoft Store, appli Xbox) ne sont pas surveillés : ils sont ajoutés à la main par leur
+AppId.
+
+La liste des endroits surveillés est remise à jour après chaque recherche (nouvelle bibliothèque Steam,
+dossier ajouté dans les paramètres…). Un endroit impossible à surveiller (dossier réseau qui ne le permet
+pas, clé absente du registre) est noté une fois dans le journal (source `watch`) : ses nouveaux jeux
+restent à chercher avec `F5`.

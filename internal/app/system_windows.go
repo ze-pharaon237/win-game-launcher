@@ -221,8 +221,10 @@ func (a *app) hotkeyPressed(id int) {
 // raccourci déjà pris, et la case ne le verrait pas.
 func (a *app) pauseHotkeys(on bool) error { return a.hotkeys.Pause(on) }
 
-// trayTip : texte au survol de l'icône, avec le nombre de jeux et le dernier lancé.
+// trayTip : texte au survol de l'icône, avec le nombre de jeux, le dernier lancé et la
+// nouvelle version s'il y en a une.
 func (a *app) trayTip() string {
+	newVersion, ready := a.latestUpdate()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	n, last, lastAt := 0, "", int64(0)
@@ -242,6 +244,12 @@ func (a *app) trayTip() string {
 	if last != "" {
 		tip += "\nDernier lancé : " + last
 	}
+	if newVersion != "" {
+		tip += "\nNouvelle version : " + newVersion
+		if ready {
+			tip += " (prête à installer)"
+		}
+	}
 	return tip
 }
 
@@ -249,9 +257,15 @@ func (a *app) updateTrayTip() { a.tray.SetTip(a.trayTip()) }
 
 // trayMenu : menu du clic droit sur l'icône. Sur le thread de la fenêtre.
 func (a *app) trayMenu() {
-	switch win.PopupMenu(a.hwnd(), []win.MenuItem{
-		{ID: 1, Text: "Ouvrir " + appName}, {ID: 2, Text: "Mode console"}, {}, {ID: 3, Text: "Quitter"},
-	}) {
+	items := []win.MenuItem{{ID: 1, Text: "Ouvrir " + appName}, {ID: 2, Text: "Mode console"}}
+	switch v, ready := a.latestUpdate(); {
+	case ready:
+		items = append(items, win.MenuItem{ID: 5, Text: "Installer la version " + v})
+	case v != "":
+		items = append(items, win.MenuItem{ID: 4, Text: "Nouvelle version " + v + "…"})
+	}
+	items = append(items, win.MenuItem{}, win.MenuItem{ID: 3, Text: "Quitter"})
+	switch win.PopupMenu(a.hwnd(), items) {
 	case 1:
 		a.showWindow()
 	case 2:
@@ -259,6 +273,11 @@ func (a *app) trayMenu() {
 		a.eval("onConsoleRequested", nil)
 	case 3:
 		a.quit()
+	case 4:
+		a.showWindow()
+		a.eval("onShowUpdate", nil) // Paramètres > À propos
+	case 5:
+		a.applyUpdate()
 	}
 }
 

@@ -102,12 +102,13 @@ func TestShortcutSettingsDefaults(t *testing.T) {
 
 func TestSystemSettingsDefaults(t *testing.T) {
 	// Ancien settings.json sans paramètres « Système » : icône de notification et
-	// anti-veille en mode console, sans démarrage avec Windows ni fenêtre cachée au clic.
+	// anti-veille en mode console, nouveaux jeux surveillés, sans démarrage avec Windows ni
+	// fenêtre cachée au clic.
 	s := Defaults()
 	if err := json.Unmarshal([]byte(`{"launch":{"minimize":false}}`), &s); err != nil {
 		t.Fatal(err)
 	}
-	want := SystemSettings{Tray: true, StartHidden: true, KeepAwake: true, KeepScreenOn: true}
+	want := SystemSettings{Tray: true, StartHidden: true, KeepAwake: true, KeepScreenOn: true, WatchGames: true}
 	if s.Normalized().System != want {
 		t.Errorf("système = %+v", s.System)
 	}

@@ -1,0 +1,662 @@
+:root {
+  --bg: #0f1115;
+  --panel: #161920;
+  --card: #1c2029;
+  --line: #2a2f3a;
+  --text: #e8eaf0;
+  --muted: #8b93a5;
+  --accent: #4f8cff;
+  --danger: #e5534b;
+  --steam: #66c0f4;
+  --epic: #d0d0d0;
+  --other: #c9a7ff;
+  --ubisoft: #5b9bff;
+  --battlenet: #4fc3f7;
+  --windows: #7fba00;
+}
+/* Couleur du jeu (tirée de sa jaquette) : enregistrée pour pouvoir passer en fondu d'un jeu à l'autre. */
+@property --game { syntax: "<color>"; inherits: true; initial-value: #4f8cff; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+}
+input, select, button { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+header {
+  display: flex; align-items: center; gap: 16px;
+  padding: 14px 24px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+/* --- Fenêtre sans barre de titre : boutons et bord du haut --- */
+.win-btns { display: flex; align-self: stretch; margin: -14px -24px -14px 0; }
+.win-btns button {
+  width: 46px; border: 0; background: transparent; color: var(--muted); cursor: default;
+  font: 10px "Segoe Fluent Icons", "Segoe MDL2 Assets";
+}
+.win-btns button:hover { background: rgba(255,255,255,.08); color: var(--text); }
+.win-btns button.close:hover { background: #c42b1c; color: #fff; }
+.resize { position: fixed; top: 0; z-index: 40; height: 5px; }
+.resize.top { left: 8px; right: 8px; cursor: ns-resize; }
+.resize.topleft { left: 0; width: 8px; cursor: nwse-resize; }
+.resize.topright { right: 0; width: 8px; cursor: nesw-resize; }
+body.maximized .resize, body.console .resize { display: none; }
+h1 { font-size: 18px; font-weight: 600; margin: 0; }
+/* Nom de l'appli : « NgBlays » en blanc gras, « Game Launcher » en gris, puis un trait
+   avant le titre de la page. */
+.brand { font-size: 16px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.brand b { color: var(--text); font-weight: 700; }
+header .brand { padding-right: 16px; border-right: 1px solid var(--line); }
+.count { color: var(--muted); font-size: 13px; }
+.spacer { flex: 1; }
+
+.ghost {
+  background: transparent; color: var(--muted);
+  border: 1px solid transparent; border-radius: 6px;
+  padding: 6px 12px; cursor: pointer;
+}
+.ghost:hover { color: var(--text); background: var(--card); }
+.ghost.active { color: var(--text); background: var(--card); border-color: var(--line); }
+/* Nouvelle version (à côté de « Paramètres ») : flèche de téléchargement si elle est seulement
+   disponible, pastille pleine quand elle est téléchargée et prête à installer. */
+.update-btn { position: relative; font: 16px "Segoe Fluent Icons", "Segoe MDL2 Assets"; color: var(--accent); }
+.update-btn.ready { color: #fff; background: color-mix(in srgb, var(--accent) 70%, transparent); }
+.update-btn.ready:hover { background: var(--accent); color: #fff; }
+.update-btn.ready::after { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%;
+  background: #3fb950; box-shadow: 0 0 6px #3fb950; }
+.tabs { display: flex; gap: 4px; }
+
+.btn {
+  border: 1px solid var(--line); border-radius: 6px;
+  background: var(--card); padding: 7px 14px; cursor: pointer;
+}
+.btn:hover { border-color: #3a4150; background: #222734; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.12); }
+.btn.danger { color: var(--danger); }
+.btn:disabled { opacity: .5; cursor: default; }
+
+input[type=text], input[type=search], select {
+  background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px;
+  padding: 7px 10px; outline: none;
+}
+input[type=text]:focus, input[type=search]:focus, select:focus { border-color: var(--accent); }
+input[type=search] { width: 220px; }
+
+main { flex: 1; overflow-y: auto; padding: 24px; }
+main::-webkit-scrollbar { width: 10px; }
+main::-webkit-scrollbar-thumb { background: var(--line); border-radius: 5px; }
+
+.scanning { color: var(--muted); font-size: 13px; }
+.scanning::before { content: "⟳ "; display: inline-block; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* Fenêtre réduite ou cachée : animations arrêtées (si WebView2 n'a pas pu mettre la page en pause). */
+body.minimized *, body.minimized *::before, body.minimized *::after { animation-play-state: paused !important; }
+/* Jaquettes en cours de téléchargement ou de recherche ; en pause quand le Steam Store limite les requêtes. */
+.cover-status.paused { color: #e3b341; }
+.cover-status.paused::before { content: "⏸ "; animation: none; }
+
+/* --- Barre d'outils de la bibliothèque --- */
+.toolbar {
+  position: sticky; top: -24px; z-index: 5;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+  margin: -24px -24px 20px; padding: 12px 24px;
+  background: var(--bg); border-bottom: 1px solid var(--line);
+}
+.tool { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.tool select { padding: 5px 8px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { background: transparent; border: 0; color: var(--muted); padding: 5px 11px; cursor: pointer; font-size: 15px; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button:hover { color: var(--text); }
+.seg button.active { background: var(--card); color: var(--text); }
+input[type=range] { width: 130px; accent-color: var(--accent); cursor: pointer; }
+
+/* --- Bibliothèque : jaquettes --- */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--card-w, 170px), 1fr));
+  gap: 20px;
+}
+.card {
+  container-type: inline-size;
+  position: relative;
+  border-radius: 8px; overflow: hidden;
+  background: var(--card);
+  aspect-ratio: 2 / 3;
+  cursor: pointer; outline: none;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.card:hover, .card:focus-visible {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 24px rgba(0,0,0,.45), 0 0 0 2px var(--accent);
+}
+.card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card .badge, .card .fav, .card .overlay { z-index: 2; }
+/* Couleur du jeu : halo coloré au survol au lieu de l'ombre noire. */
+body.fx-color .card:hover, body.fx-color .card:focus-visible, body.fx-color.pad .card:focus {
+  box-shadow: 0 16px 36px -8px color-mix(in srgb, var(--game) 75%, transparent), 0 0 0 2px var(--game);
+}
+/* Relief : la carte suit la souris (--rx, --ry posés par le script) et un reflet suit le pointeur. */
+body.fx-tilt .grid .card:hover {
+  transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-4px) scale(1.03);
+  transition: transform .08s linear, box-shadow .15s ease;
+}
+body.fx-tilt .grid .card::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .2s ease;
+  background: radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgba(255,255,255,.35), transparent 55%);
+  mix-blend-mode: soft-light;
+}
+body.fx-tilt .grid .card:hover::after { opacity: 1; }
+/* Apparition en cascade (classe posée seulement au chargement et au changement d'onglet). */
+@keyframes cardIn { from { opacity: 0; transform: translateY(18px) scale(.96); } }
+.enter { animation: cardIn .5s cubic-bezier(.2,.75,.3,1) backwards; animation-delay: var(--d, 0ms); }
+.card img.wide { object-fit: contain; background: #0b0d11; }
+.placeholder {
+  position: absolute; inset: 0; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px; text-align: center;
+  font-size: 16px; font-weight: 600;
+}
+/* Jeu sans image : initiales en filigrane, nom en avant. */
+.ph-mark {
+  position: absolute; right: -6%; bottom: -12%; font-size: 64cqw; font-weight: 800; line-height: 1;
+  letter-spacing: -.05em; color: rgba(255,255,255,.1); pointer-events: none;
+}
+/* Jaquette en cours : reflet qui balaie la carte, et mention discrète (cartes seulement). */
+.placeholder.loading::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, rgba(255,255,255,.18) 50%, transparent 70%) no-repeat;
+  background-size: 250% 100%; animation: shimmer 1.6s ease-in-out infinite;
+}
+@keyframes shimmer { from { background-position: 140% 0; } to { background-position: -40% 0; } }
+.placeholder .ph-wait { display: none; }
+.placeholder.loading .ph-wait {
+  display: block; position: absolute; left: 0; right: 0; bottom: 10%;
+  font-size: clamp(10px, 6.5cqw, 13px); font-weight: 500; color: rgba(255,255,255,.75);
+}
+.placeholder.loading .ph-wait::before { content: "⟳ "; display: inline-block; animation: spin 1s linear infinite; }
+.ph-name {
+  position: relative; font-size: clamp(14px, 11cqw, 30px); font-weight: 700; line-height: 1.15;
+  text-shadow: 0 2px 12px rgba(0,0,0,.45); overflow-wrap: anywhere;
+}
+.badge {
+  position: absolute; top: 8px; left: 8px;
+  font-size: 11px; font-weight: 600; letter-spacing: .3px;
+  padding: 2px 7px; border-radius: 4px;
+  background: rgba(0,0,0,.72);
+}
+.badge.steam { color: var(--steam); }
+.badge.epic { color: var(--epic); }
+.badge.ubisoft { color: var(--ubisoft); }
+.badge.battlenet { color: var(--battlenet); }
+.badge.windows { color: var(--windows); }
+.overlay {
+  position: absolute; inset: auto 0 0 0;
+  padding: 36px 10px 10px;
+  background: linear-gradient(transparent, rgba(0,0,0,.92));
+  opacity: 0; transition: opacity .15s ease;
+}
+.card:hover .overlay, .card:focus-visible .overlay { opacity: 1; }
+.overlay .name { font-weight: 600; margin-bottom: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.overlay .actions { display: flex; gap: 6px; }
+.overlay button { border: 0; border-radius: 5px; padding: 7px 0; font-weight: 600; cursor: pointer; }
+.play { flex: 1; background: var(--accent); color: #fff; }
+.play:hover { filter: brightness(1.15); }
+.icon { width: 34px; background: rgba(255,255,255,.12); }
+.icon:hover { background: rgba(255,255,255,.24); }
+/* Petites jaquettes : « ▶ » sans le mot, nom plus petit. */
+@container (max-width: 150px) {
+  .play .label { display: none; }
+  .overlay { padding: 28px 7px 7px; }
+  .overlay .name { font-size: 12px; margin-bottom: 6px; }
+  .overlay .actions { gap: 4px; }
+  .icon { width: 28px; }
+}
+
+/* Étoile des favoris : toujours visible sur un favori, au survol sinon. */
+.fav {
+  position: absolute; top: 6px; right: 6px;
+  width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
+  display: grid; place-items: center;
+  background: rgba(0,0,0,.6); color: #fff; font-size: 15px; line-height: 1;
+  cursor: pointer; opacity: 0; transition: opacity .15s ease, transform .1s ease;
+}
+.fav:hover { transform: scale(1.12); }
+.card:hover .fav, .card:focus-visible .fav, .fav.on { opacity: 1; }
+.fav.on { color: #f5c518; }
+.fav svg { display: block; fill: none; stroke: currentColor; }
+.fav.on svg { fill: currentColor; }
+
+/* --- Bibliothèque : liste --- */
+.list { display: flex; flex-direction: column; }
+.lrow {
+  display: grid; align-items: center; gap: 14px;
+  grid-template-columns: 40px minmax(0, 1fr) 150px 100px 190px;
+  padding: 6px 10px; border-radius: 8px; outline: none;
+}
+.lrow.head {
+  position: sticky; top: calc(var(--toolbar-h, 57px) - 24px); z-index: 4; background: var(--bg);
+  color: var(--muted); font-size: 12px; padding-top: 0; padding-bottom: 8px; border-radius: 0;
+}
+.lrow.head .sortable { cursor: pointer; }
+.lrow.head .sortable:hover, .lrow.head .sorted { color: var(--text); }
+.lrow.game { cursor: pointer; }
+.lrow.game:nth-child(even) { background: rgba(255,255,255,.02); }
+.lrow.game:hover, .lrow.game:focus-visible { background: var(--card); box-shadow: inset 3px 0 0 var(--accent); }
+.thumb {
+  position: relative; width: 40px; height: 60px; border-radius: 4px; overflow: hidden;
+  background: var(--card);
+}
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb .placeholder { padding: 0; font-size: 13px; }
+.lrow .title { min-width: 0; }
+.lrow .title .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lrow .title .dir { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lrow .badge { position: static; justify-self: start; background: var(--card); }
+.lrow .date { color: var(--muted); font-size: 13px; }
+.lrow .actions { display: flex; gap: 6px; justify-content: flex-end; }
+.lrow .actions button { border: 0; border-radius: 5px; padding: 6px 0; font-weight: 600; cursor: pointer; }
+.lrow .fav { position: static; opacity: 1; background: transparent; color: var(--muted); }
+.lrow .fav.on { color: #f5c518; }
+.lrow .fav:hover { color: var(--text); }
+
+/* --- Récemment lancés --- */
+.recent { margin: 0 0 26px; }
+.recent-head { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .09em; margin-bottom: 12px; }
+.recent-row { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 20px; }
+.rcard {
+  position: relative; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; cursor: pointer; outline: none;
+  background: var(--card); transition: transform .15s ease, box-shadow .15s ease;
+}
+.rcard:hover, .rcard:focus-visible, body.pad .rcard:focus {
+  transform: translateY(-3px); box-shadow: 0 10px 24px rgba(0,0,0,.45), 0 0 0 2px var(--accent);
+}
+body.fx-color .rcard:hover, body.fx-color .rcard:focus-visible, body.fx-color.pad .rcard:focus {
+  box-shadow: 0 16px 36px -8px color-mix(in srgb, var(--game) 75%, transparent), 0 0 0 2px var(--game);
+}
+.r-bg { position: absolute; inset: 0; background-size: cover; background-position: center top; transition: transform .6s ease; }
+.rcard:hover .r-bg { transform: scale(1.06); }
+.r-bg.blur { filter: blur(18px) brightness(.6); transform: scale(1.25); }
+.rcard::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0,0,0,.88), rgba(0,0,0,.05) 65%); }
+.r-info { position: absolute; z-index: 1; left: 14px; right: 92px; bottom: 12px; }
+.r-logo { display: block; max-width: 85%; max-height: 52px; margin-bottom: 6px; object-fit: contain; object-position: left bottom;
+  filter: drop-shadow(0 2px 8px rgba(0,0,0,.8)); }
+.r-name { font-size: 18px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-when { color: #c4cad6; font-size: 12px; }
+.rcard .play {
+  position: absolute; z-index: 1; right: 12px; bottom: 12px; border: 0; border-radius: 6px; padding: 8px 14px;
+  font-weight: 600; cursor: pointer; opacity: 0; transition: opacity .15s ease;
+}
+.rcard:hover .play, .rcard:focus-visible .play, body.pad .rcard:focus .play { opacity: 1; }
+
+.message { color: var(--muted); text-align: center; margin-top: 80px; font-size: 15px; }
+.message .btn { margin-top: 16px; }
+
+/* --- Paramètres : menu des rubriques à gauche, une page par rubrique --- */
+#settings-view { display: flex; padding: 0; overflow: hidden; }
+.s-nav {
+  width: 232px; flex: none; overflow-y: auto; padding: 16px 12px;
+  display: flex; flex-direction: column; gap: 2px;
+  background: var(--panel); border-right: 1px solid var(--line);
+}
+.s-nav-cap { font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase;
+  color: var(--muted); padding: 16px 12px 6px; }
+.s-nav-cap:first-child { padding-top: 4px; }
+.s-nav button {
+  position: relative; display: flex; align-items: center; gap: 11px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--muted);
+  padding: 8px 12px; text-align: left; cursor: pointer; transition: background .12s, color .12s;
+}
+.s-nav button:hover { background: var(--card); color: var(--text); }
+.s-nav button.active { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--text); font-weight: 600; }
+.s-nav button.active::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px;
+  width: 3px; border-radius: 2px; background: var(--accent); }
+.s-nav .ico { width: 16px; font: 14px "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-style: normal; text-align: center; }
+.s-nav .dot { width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
+/* Launcher désactivé : pastille vide. */
+.s-nav button.off .dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
+.s-nav button.off { color: color-mix(in srgb, var(--muted) 70%, transparent); }
+.badge-n { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--card);
+  color: var(--muted); font-size: 11px; font-weight: 600; text-align: center; line-height: 18px; }
+.badge-n:empty { display: none; }
+/* Nouvelle version disponible (À propos). */
+.badge-n.new { background: var(--accent); color: #fff; }
+#update-status.new { color: var(--text); }
+#update-status.error { color: var(--danger); }
+
+.s-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.s-scroll { flex: 1; overflow-y: auto; padding: 28px 40px 32px; container-type: inline-size; }
+.s-scroll::-webkit-scrollbar { width: 10px; }
+.s-scroll::-webkit-scrollbar-thumb { background: var(--line); border-radius: 5px; }
+.s-page { max-width: 920px; margin: 0 auto; animation: pageIn .18s ease; }
+@keyframes pageIn { from { opacity: 0; transform: translateY(6px); } }
+.s-page > h2 { font-size: 24px; font-weight: 600; margin: 0 0 6px; }
+.lead { color: var(--muted); font-size: 13px; margin: 0 0 20px; max-width: 760px; user-select: text; }
+.s-cap { font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--muted); margin: 26px 0 8px 2px; }
+.group { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.group + .group { margin-top: 14px; }
+.srow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 28px; padding: 14px 20px; }
+.srow + .srow { border-top: 1px solid var(--line); }
+.srow.sub { padding-left: 44px; }
+.srow .lbl { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+label.lbl { cursor: pointer; }
+.lbl b { font-weight: 600; }
+.lbl small, .lead { line-height: 1.45; }
+.lbl small { color: var(--muted); font-size: 12.5px; user-select: text; }
+.lbl small:empty { display: none; }
+:is(.lbl small, .lead) code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+.mono { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12.5px; user-select: text; word-break: break-all; }
+.srow .ctl { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.srow .ctl input[type=text]:not(.keybox) { width: 340px; font-family: "Cascadia Mono", Consolas, monospace; font-size: 13px; }
+.srow .ctl input[type=range] { width: 200px; }
+.srow .ctl .val { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+/* Listes (dossiers, AppId) : le réglage passe sous le titre, sur toute la largeur. */
+.srow.wide { grid-template-columns: 1fr; }
+.srow.wide .ctl { display: block; }
+.srow.wide .row input { font-family: "Cascadia Mono", Consolas, monospace; font-size: 13px; }
+@container (max-width: 780px) {
+  .srow.pathrow { grid-template-columns: 1fr; }
+  .srow.pathrow .ctl { justify-content: flex-start; }
+  .srow.pathrow .ctl input[type=text] { flex: 1; width: auto; min-width: 0; }
+}
+/* Bouton « Par défaut » : grisé quand la valeur est déjà celle par défaut. */
+.def { border: 0; border-radius: 5px; background: transparent; color: var(--muted);
+  font-size: 12px; padding: 4px 6px; cursor: pointer; }
+.def:hover:not(:disabled) { color: var(--text); background: var(--card); }
+.def:disabled { opacity: .35; cursor: default; }
+/* Launcher désactivé : ses réglages restent visibles mais inactifs. */
+.s-page.off .needs-on { opacity: .4; pointer-events: none; }
+.srow:has(> .ctl input:disabled) .lbl { opacity: .45; }
+
+.s-save { display: flex; align-items: center; gap: 14px; padding: 12px 40px;
+  background: var(--panel); border-top: 1px solid var(--line); }
+.save-status { color: var(--muted); font-size: 13px; user-select: text; }
+.save-status .warn { color: #e3b341; }
+.save-status .dirty { color: var(--text); }
+.save-status .dirty::before { content: "● "; color: #e3b341; }
+
+.hint { color: var(--muted); font-size: 13px; margin: 0 0 8px; user-select: text; }
+.row { display: flex; gap: 8px; margin-bottom: 8px; }
+.row input { flex: 1; min-width: 0; }
+.list-actions { display: flex; gap: 8px; }
+.group .empty { color: var(--muted); padding: 18px 20px; margin: 0; }
+
+.switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--muted); font-size: 13px; }
+.switch input { appearance: none; width: 40px; height: 22px; border-radius: 11px; background: var(--line);
+  position: relative; cursor: pointer; transition: background .15s; margin: 0; }
+.switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
+  border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.switch input:checked { background: var(--accent); }
+.switch input:checked::after { left: 21px; }
+.switch input:disabled { opacity: .45; cursor: default; }
+/* Champ de raccourci : clic, puis appui sur la touche ou la combinaison. */
+.keybox { width: 180px; text-align: center; cursor: pointer; caret-color: transparent; font-weight: 600; }
+.keybox.capture { border-color: var(--accent); color: var(--muted); font-weight: 400; }
+
+/* À propos */
+.about-hero { display: flex; align-items: center; gap: 26px; margin: 4px 0 26px; }
+.about-logo { width: 112px; height: 112px; flex: none; filter: drop-shadow(0 0 18px rgba(255,120,40,.35)); }
+.about-hero h2 { font-size: 26px; margin: 0; }
+.about-version { margin: 2px 0 2px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.about-engine { margin: 0 0 10px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.about-hero .lead { margin: 0; }
+
+/* Logo de l'appli, dans l'en-tête */
+.app-logo { width: 30px; height: 30px; margin: -4px -6px -4px -6px; filter: drop-shadow(0 0 6px rgba(255,120,40,.3)); }
+
+/* --- Fenêtre de modification --- */
+dialog {
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); border-radius: 12px;
+  padding: 22px 24px; width: min(560px, 92vw);
+}
+dialog::backdrop { background: rgba(0,0,0,.6); }
+dialog h2 { margin: 0 0 16px; font-size: 17px; }
+dialog label { display: block; font-size: 13px; font-weight: 600; margin: 14px 0 6px; }
+dialog input[type=text], dialog select { width: 100%; }
+.path { font-size: 12px; color: var(--muted); word-break: break-all; user-select: text; margin-top: 6px; }
+.dialog-actions { display: flex; gap: 8px; margin-top: 22px; }
+
+/* --- Manette --- */
+/* Sélection à la manette : même mise en avant qu'au survol. */
+body.pad .card:focus { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(0,0,0,.45), 0 0 0 3px var(--accent); }
+body.pad .card:focus .overlay, body.pad .card:focus .fav { opacity: 1; }
+body.pad .lrow.game:focus { background: var(--card); box-shadow: inset 3px 0 0 var(--accent); }
+body.pad :is(button, select, input, label):focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card, .lrow.game { scroll-margin: calc(var(--toolbar-h, 57px) + 40px) 0 60px; }
+.pad-help {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 25;
+  display: none; justify-content: center; gap: 22px;
+  padding: 8px 16px; font-size: 13px; color: rgba(232,234,240,.55);
+  background: transparent; pointer-events: none;
+  text-shadow: 0 1px 3px rgba(0,0,0,.9);
+}
+body.pad .pad-help { display: flex; }
+body.pad main { padding-bottom: 44px; }
+.pad-help b {
+  display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; margin-right: 6px;
+  border-radius: 11px; background: transparent; border: 1px solid rgba(232,234,240,.3);
+  color: inherit; font-size: 11px; font-weight: 600;
+}
+
+/* --- Fiche d'un jeu : bloc d'informations (panneau et mode console) --- */
+.info h2 { font-size: 30px; line-height: 1.15; margin: 0 0 12px; }
+.info .logo {
+  display: block; max-width: min(100%, 460px); max-height: 130px; margin-bottom: 16px;
+  object-fit: contain; object-position: left bottom; filter: drop-shadow(0 4px 14px rgba(0,0,0,.7));
+}
+/* Jeu Windows : le Store n'a pas de logo détouré, son icône carrée accompagne le titre. */
+.info .titled { display: flex; align-items: center; gap: 18px; margin-bottom: 12px; }
+.info .titled h2 { margin: 0; }
+.info .app-icon {
+  flex: none; width: 68px; height: 68px; border-radius: 14px; object-fit: cover;
+  box-shadow: 0 6px 18px rgba(0,0,0,.55);
+}
+.c-info .info .app-icon { width: 92px; height: 92px; border-radius: 18px; }
+.info .meta { color: #c4cad6; font-size: 14px; margin-bottom: 10px; }
+.info .desc {
+  font-size: 15px; line-height: 1.55; max-width: 72ch; margin: 0; user-select: text;
+  display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden;
+}
+.info .desc.muted { color: var(--muted); font-style: italic; }
+.info .actions { display: flex; align-items: center; gap: 10px; margin: 20px 0 16px; }
+.info .actions button {
+  border: 1px solid transparent; border-radius: 8px; cursor: pointer; font-weight: 600;
+  height: 42px; min-width: 42px; padding: 0 14px; background: rgba(255,255,255,.12); color: var(--text);
+}
+.info .actions button:hover { background: rgba(255,255,255,.22); }
+.info .actions .play { flex: none; background: var(--accent); color: #fff; padding: 0 30px; font-size: 16px; }
+.info .actions .play:hover { filter: brightness(1.12); background: var(--accent); }
+.info .actions .fav { position: static; opacity: 1; width: 42px; height: 42px; border-radius: 8px; }
+.info .actions .fav.on { color: #f5c518; }
+.info .facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; color: var(--muted); font-size: 13px; }
+.info .facts .badge { position: static; background: rgba(0,0,0,.45); }
+.info .facts .path { margin: 0; }
+
+/* --- Fiche en panneau (fenêtre normale) --- */
+.sheet { position: fixed; inset: var(--header-h, 0px) 0 0 0; z-index: 20; background: var(--bg); overflow-y: auto; }
+.sheet-bg { position: absolute; left: 0; right: 0; top: 0; height: 68vh; overflow: hidden; }
+.sheet-bg img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
+.sheet-bg.blur img { filter: blur(28px) brightness(.55); transform: scale(1.15); }
+.sheet-bg::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(0deg, var(--bg) 0%, rgba(15,17,21,.75) 35%, rgba(15,17,21,.1) 75%);
+}
+.sheet-close {
+  position: fixed; top: calc(var(--header-h, 0px) + 14px); right: 18px; z-index: 22;
+  width: 38px; height: 38px; border-radius: 50%; border: 0; cursor: pointer;
+  background: rgba(0,0,0,.55); color: #fff; font-size: 16px;
+}
+.sheet-close:hover { background: rgba(0,0,0,.8); }
+.sheet-body {
+  position: relative; display: flex; align-items: flex-end; gap: 34px;
+  padding: max(180px, 30vh) 48px 40px; min-height: 100%;
+}
+.sheet-cover {
+  position: relative; flex: none; width: 220px; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden;
+  background: var(--card); box-shadow: 0 18px 40px rgba(0,0,0,.6); container-type: inline-size;
+}
+/* Couleur du jeu : lueur en bas à gauche de la fiche, et autour de la jaquette. */
+.sheet-glow, .c-glow { position: absolute; inset: 0; pointer-events: none; display: none; }
+body.fx-color .sheet-glow, body.fx-color .c-glow { display: block; }
+.sheet-glow { background: radial-gradient(80% 60% at 8% 88%, color-mix(in srgb, var(--game) 28%, transparent), transparent 70%); }
+body.fx-color .sheet-cover { box-shadow: 0 18px 40px rgba(0,0,0,.6), 0 0 70px -12px color-mix(in srgb, var(--game) 80%, transparent); }
+.sheet-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sheet .info { flex: 1; min-width: 0; }
+
+/* --- Mode console (plein écran) --- */
+body.console header, body.console main { display: none !important; }
+/* overflow: clip et pas hidden : le mode console ne doit jamais pouvoir défiler (un fond agrandi
+   qui déborde, puis le centrage d'un jeu de la bande, décalaient tout l'écran). */
+#console { position: fixed; inset: 0; overflow: clip; background: #07080b; display: none; transition: --game .8s ease; }
+body.console #console { display: block; }
+.c-bg { position: absolute; inset: 0; overflow: clip; }
+/* Plus large que l'écran : le fond qui suit la direction peut glisser sans montrer de bord. */
+.c-bg .layer {
+  position: absolute; inset: 0 -5%; opacity: 0; transition: opacity .6s ease, translate .6s cubic-bezier(.2,.8,.2,1);
+  background-size: cover; background-position: center top;
+}
+.c-bg .layer.on { opacity: 1; }
+.c-bg .layer.blur { filter: blur(34px) brightness(.55); transform: scale(1.12); }
+/* Fond animé : zoom et glissement lents, comme un diaporama. */
+@keyframes drift { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.1) translate(-2%, -1.5%); } }
+body.fx-motion .c-bg .layer:not(.blur) { animation: drift 28s ease-in-out infinite alternate; }
+.c-glow {
+  z-index: 1;
+  background:
+    radial-gradient(70% 55% at 0% 100%, color-mix(in srgb, var(--game) 30%, transparent), transparent 70%),
+    radial-gradient(45% 40% at 100% 0%, color-mix(in srgb, var(--game) 14%, transparent), transparent 70%);
+}
+.c-bg::after {
+  content: ""; position: absolute; inset: 0;
+  background:
+    linear-gradient(90deg, rgba(7,8,11,.9) 0%, rgba(7,8,11,.55) 42%, rgba(7,8,11,0) 72%),
+    linear-gradient(0deg, rgba(7,8,11,.97) 0%, rgba(7,8,11,.65) 36%, rgba(7,8,11,0) 62%);
+}
+.c-top {
+  position: absolute; z-index: 2; top: 3vh; left: 4vw; right: 4vw;
+  display: flex; align-items: center; gap: 6px;
+}
+.c-top .ghost { font-size: 15px; padding: 6px 14px; color: #c4cad6; }
+.c-top .ghost.active { background: rgba(255,255,255,.14); border-color: transparent; color: #fff; }
+.c-clock { margin-left: auto; font-size: 20px; font-weight: 600; color: #e8eaf0; }
+.c-info { position: absolute; z-index: 2; left: 4vw; top: 11vh; width: min(48vw, 820px); }
+@keyframes infoIn { from { opacity: 0; translate: var(--from, 0) 0; } }
+.c-info.slide > * { animation: infoIn .45s cubic-bezier(.2,.8,.2,1); }
+.c-info .info h2 { font-size: 46px; }
+.c-info .info .logo { max-height: 20vh; max-width: min(100%, 620px); }
+.c-info .info .meta { font-size: 16px; }
+.c-info .info .desc { font-size: 17px; -webkit-line-clamp: 4; }
+/* Bande des jeux. Elle ne défile pas : la piste (.c-track) glisse pour centrer le jeu
+   sélectionné, et chaque emplacement (.slot) reçoit sa place selon la forme choisie (plate,
+   arc, carrousel 3D). La jaquette (.tile) se soulève dans son emplacement (vague), son reflet
+   (.refl) reste au sol. Positions calculées par layoutConsole(). */
+.c-strip { position: absolute; z-index: 2; left: 0; right: 0; bottom: 6vh; height: 34vh; }
+.c-track {
+  position: absolute; left: 0; top: 0; bottom: 0; display: flex; align-items: center; gap: 1.6vw;
+  --move: .35s cubic-bezier(.2,.8,.2,1);
+  transition: transform var(--move);
+}
+.c-track.inertia { --move: .55s cubic-bezier(.25,1.35,.45,1); } /* dépasse un peu puis revient */
+.c-track.fast { --move: .16s cubic-bezier(.3,.6,.4,1); }        /* défilement rapide : suivre sans retard */
+/* Flou de mouvement : sur la bande (largeur de l'écran), pas sur la piste entière, qui fait
+   toute la longueur de la liste et coûterait une image géante à la carte graphique. */
+.c-strip { transition: filter .15s ease; }
+.c-strip:has(> .c-track.fast.mblur) { filter: blur(1.6px); }
+/* Jeux hors de l'écran : gardés à leur place mais pas dessinés (mémoire de la carte graphique). */
+.slot.far { visibility: hidden; }
+.c-track.fast .tile, .c-track.fast .refl { --delay: 0ms !important; }
+.c-track.still, .c-track.still * { transition: none !important; }
+.slot { position: relative; flex: none; height: 25vh; aspect-ratio: 2 / 3; transition: transform var(--move); }
+.tile {
+  position: absolute; inset: 0; border-radius: 10px; overflow: hidden; container-type: inline-size;
+  background: var(--card); cursor: pointer; opacity: .7;
+  transition: transform .22s ease, box-shadow .2s ease, opacity .2s ease;
+}
+/* Vague : ressort, et les voisins suivent avec un léger retard selon leur distance. */
+.c-track.wave .tile, .c-track.wave .refl { transition: transform .5s cubic-bezier(.34,1.45,.64,1) var(--delay, 0ms), box-shadow .2s ease, opacity .2s ease; }
+.tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tile.sel { opacity: 1; box-shadow: 0 14px 34px rgba(0,0,0,.7), 0 0 0 3px var(--accent); }
+body.fx-color .tile.sel { box-shadow: 0 14px 34px rgba(0,0,0,.7), 0 0 0 3px var(--game), 0 0 46px -6px var(--game); }
+/* Profondeur de champ : copie floutée une fois pour toutes, qui apparaît en fondu (pas de flou
+   recalculé pendant l'animation), et voile sombre selon la distance. */
+.tile .dof { position: absolute; inset: 0; filter: blur(4px); transform: scale(1.06); opacity: 0;
+  transition: opacity .35s ease; pointer-events: none; }
+.tile::after { content: ""; position: absolute; inset: 0; background: #07080b; opacity: var(--dim, 0);
+  transition: opacity .35s ease; pointer-events: none; z-index: 1; }
+body:not(.fx-depth) .tile .dof { display: none; }
+body:not(.fx-depth) .tile::after { opacity: 0; }
+body.fx-depth .tile { opacity: 1; }
+/* Reflet au sol : la jaquette retournée, qui s'efface vers le bas. */
+.refl {
+  position: absolute; left: 0; right: 0; top: 100%; height: 100%; border-radius: 10px; overflow: hidden;
+  transform-origin: 50% 0; pointer-events: none; opacity: .32;
+  -webkit-mask-image: linear-gradient(to bottom, #000, transparent 40%);
+  transition: transform .22s ease;
+}
+.refl i { position: absolute; inset: 0; transform: scaleY(-1); background-size: cover; background-position: center; }
+body:not(.fx-reflect) .refl { display: none; }
+/* Le reflet du jeu sélectionné monte moins vite que la jaquette : on voit l'écart se refermer. */
+.c-track .tile.sel + .refl { transition: transform .75s cubic-bezier(.2,.8,.2,1) .06s; }
+.c-track.fast .tile.sel + .refl { transition: transform .16s ease; }
+/* Compteur d'images par seconde. */
+.fps {
+  position: fixed; z-index: 70; left: 12px; bottom: 12px; padding: 5px 10px; border-radius: 6px;
+  background: rgba(0,0,0,.75); color: #7ee787; font: 600 13px ui-monospace, Consolas, monospace; pointer-events: none;
+}
+.fps.slow { color: #e3b341; }
+.fps.bad { color: #f85149; }
+.tile .star { position: absolute; top: 6px; right: 6px; color: #f5c518; filter: drop-shadow(0 1px 2px #000); }
+.tile .star svg { display: block; fill: currentColor; stroke: currentColor; }
+.c-empty { position: absolute; z-index: 2; left: 4vw; bottom: 20vh; font-size: 18px; color: var(--muted); }
+
+/* --- Lancement d'un jeu --- */
+.launching { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; overflow: clip;
+  background: #07080b; animation: lIn .25s ease both; }
+.launching.out { animation: lOut .3s ease both; }
+@keyframes lIn { from { opacity: 0; } }
+@keyframes lOut { to { opacity: 0; } }
+.l-bg { position: absolute; inset: 0; background-size: cover; background-position: center top; opacity: .75;
+  animation: lZoom 1.8s ease-out both; }
+.l-bg.blur { filter: blur(30px) brightness(.6); }
+@keyframes lZoom { from { transform: scale(1.16); } to { transform: scale(1.04); } }
+.launching::after { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(70% 70% at 50% 50%, rgba(7,8,11,.2), rgba(7,8,11,.9)); }
+.l-content { position: relative; z-index: 1; display: flex; align-items: center; gap: 44px; }
+.l-cover { position: relative; flex: none; width: min(30vh, 280px); aspect-ratio: 2 / 3; border-radius: 12px; overflow: hidden;
+  container-type: inline-size; background: var(--card);
+  box-shadow: 0 30px 70px rgba(0,0,0,.7), 0 0 90px -10px color-mix(in srgb, var(--game) 85%, transparent);
+  animation: lPop .65s cubic-bezier(.2,.9,.3,1.15) both; }
+.l-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+@keyframes lPop { from { transform: scale(.7) translateY(24px); opacity: 0; } }
+.l-text { max-width: 46vw; animation: lSlide .5s .15s ease-out both; }
+@keyframes lSlide { from { transform: translateX(-24px); opacity: 0; } }
+.l-title { font-size: 42px; font-weight: 700; line-height: 1.1; }
+.l-logo { display: block; max-width: 40vw; max-height: 16vh; object-fit: contain; object-position: left bottom;
+  filter: drop-shadow(0 4px 14px rgba(0,0,0,.7)); }
+.l-status { margin: 16px 0 12px; color: #c4cad6; font-size: 15px; letter-spacing: .04em; }
+.l-bar { width: 280px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.15); overflow: hidden; }
+.l-bar i { display: block; height: 100%; background: var(--game); transform-origin: left;
+  animation: lBar 1.3s cubic-bezier(.4,0,.2,1) both; }
+@keyframes lBar { from { transform: scaleX(0); } }
+
+.toast {
+  position: fixed; left: 50%; bottom: 24px; z-index: 30;
+  transform: translateX(-50%) translateY(20px);
+  background: var(--card); border: 1px solid var(--line);
+  padding: 10px 18px; border-radius: 8px; max-width: 80vw;
+  opacity: 0; transition: all .2s ease; pointer-events: none;
+}
+.toast.show { opacity: 1; transform: translateX(-50%); }
+.toast.error { border-color: var(--danger); }

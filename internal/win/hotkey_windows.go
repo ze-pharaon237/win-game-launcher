@@ -10,8 +10,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Raccourci global « afficher la fenêtre » : RegisterHotKey, sur un thread à
-// part qui ne fait que l'attendre. Windows envoie WM_HOTKEY à ce thread même
+// Raccourcis globaux (« afficher la fenêtre », « réduire la fenêtre ») : RegisterHotKey, sur un
+// thread à part qui ne fait que les attendre. Windows envoie WM_HOTKEY à ce thread même
 // quand la fenêtre est réduite ou qu'un autre programme est au premier plan.
 
 var (
@@ -25,7 +25,6 @@ var (
 const (
 	wmHotkey              = 0x0312
 	wmAppHotkeyChange     = 0x8000 + 1 // WM_APP + 1 : changer de raccourci
-	hotkeyID              = 1
 	modNoRepeat           = 0x4000
 	errHotkeyAlreadyTaken = 1409 // ERROR_HOTKEY_ALREADY_REGISTERED
 )
@@ -48,8 +47,9 @@ type winMsg struct {
 }
 
 type hotkeyRequest struct {
-	key  Hotkey
-	done chan error
+	keys  map[int]Hotkey // nouveaux raccourcis, par numéro (pause == nil)
+	pause *bool          // mettre en pause ou reprendre (keys == nil)
+	done  chan error
 }
 
 // Hotkeys : le thread des raccourcis globaux.
@@ -59,9 +59,9 @@ type Hotkeys struct {
 }
 
 // StartHotkeys démarre le thread des raccourcis globaux. pressed est appelé (sur
-// ce thread) à chaque appui : Windows autorise le programme qui reçoit un
-// raccourci global à passer au premier plan.
-func StartHotkeys(pressed func()) *Hotkeys {
+// ce thread) à chaque appui, avec le numéro du raccourci (voir Set) : Windows
+// autorise le programme qui reçoit un raccourci global à passer au premier plan.
+func StartHotkeys(pressed func(id int)) *Hotkeys {
 	h := &Hotkeys{reqs: make(chan hotkeyRequest, 1)}
 	ready := make(chan struct{})
 	go func() {
@@ -70,7 +70,8 @@ func StartHotkeys(pressed func()) *Hotkeys {
 		var m winMsg
 		procPeekMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0, 0) // crée la file de messages du thread
 		close(ready)
-		var current Hotkey
+		current := map[int]Hotkey{}
+		paused := false
 		for {
 			r, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
 			if int32(r) <= 0 {
@@ -78,16 +79,31 @@ func StartHotkeys(pressed func()) *Hotkeys {
 			}
 			switch m.Message {
 			case wmHotkey:
-				if m.WParam == hotkeyID {
-					pressed()
+				if _, ok := current[int(m.WParam)]; ok && !paused {
+					pressed(int(m.WParam))
 				}
 			case wmAppHotkeyChange:
 				for {
 					select {
 					case req := <-h.reqs:
-						err := registerHotkey(current, req.key)
-						if err == nil {
-							current = req.key
+						var err error
+						switch {
+						case req.pause != nil && *req.pause != paused:
+							paused = *req.pause
+							if paused {
+								unregisterHotkeys(current)
+							} else {
+								err = registerHotkeys(current)
+							}
+						case req.keys != nil && paused:
+							current = req.keys // enregistrés à la reprise
+						case req.keys != nil:
+							unregisterHotkeys(current)
+							if err = registerHotkeys(req.keys); err != nil {
+								_ = registerHotkeys(current) // les anciens sont remis
+							} else {
+								current = req.keys
+							}
 						}
 						req.done <- err
 						continue
@@ -102,25 +118,31 @@ func StartHotkeys(pressed func()) *Hotkeys {
 	return h
 }
 
-// registerHotkey remplace l'ancien raccourci par le nouveau (zéro : aucun). Si
-// le nouveau est refusé, l'ancien est remis.
-func registerHotkey(old, key Hotkey) error {
-	if old == key {
-		return nil
+// registerHotkeys enregistre les raccourcis (valeur zéro : ignorée). Si l'un est refusé, ceux
+// déjà enregistrés sont retirés.
+func registerHotkeys(keys map[int]Hotkey) error {
+	done := map[int]Hotkey{}
+	for id, k := range keys {
+		if k == (Hotkey{}) {
+			continue
+		}
+		if err := registerOne(id, k); err != nil {
+			unregisterHotkeys(done)
+			return err
+		}
+		done[id] = k
 	}
-	procUnregisterHotKey.Call(0, hotkeyID)
-	if key == (Hotkey{}) {
-		return nil
-	}
-	err := registerOne(key)
-	if err != nil && old != (Hotkey{}) {
-		_ = registerOne(old)
-	}
-	return err
+	return nil
 }
 
-func registerOne(k Hotkey) error {
-	r, _, e := procRegisterHotKey.Call(0, hotkeyID, uintptr(k.Mods|modNoRepeat), uintptr(k.Key))
+func unregisterHotkeys(keys map[int]Hotkey) {
+	for id := range keys {
+		procUnregisterHotKey.Call(0, uintptr(id))
+	}
+}
+
+func registerOne(id int, k Hotkey) error {
+	r, _, e := procRegisterHotKey.Call(0, uintptr(id), uintptr(k.Mods|modNoRepeat), uintptr(k.Key))
 	if r != 0 {
 		return nil
 	}
@@ -131,9 +153,20 @@ func registerOne(k Hotkey) error {
 	return fmt.Errorf("%s refusé par Windows : %v", k.Name, e)
 }
 
-// Set change le raccourci global ; attend la réponse du thread des raccourcis.
-func (h *Hotkeys) Set(key Hotkey) error {
-	req := hotkeyRequest{key: key, done: make(chan error, 1)}
+// Set remplace tous les raccourcis globaux : keys donne chacun par son numéro (1 et plus),
+// valeur zéro pour aucun. Si l'un est refusé, les anciens restent. Attend la réponse du thread.
+func (h *Hotkeys) Set(keys map[int]Hotkey) error {
+	return h.send(hotkeyRequest{keys: keys})
+}
+
+// Pause retire les raccourcis globaux (true) le temps d'en saisir un dans l'interface, puis les
+// remet (false). Sans cela, Windows garderait pour lui l'appui sur un raccourci déjà pris.
+func (h *Hotkeys) Pause(on bool) error {
+	return h.send(hotkeyRequest{pause: &on})
+}
+
+func (h *Hotkeys) send(req hotkeyRequest) error {
+	req.done = make(chan error, 1)
 	select {
 	case h.reqs <- req:
 	case <-time.After(2 * time.Second):

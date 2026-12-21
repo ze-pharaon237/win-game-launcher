@@ -30,24 +30,24 @@ var (
 )
 
 const (
-	gwlpWndProc       = -4
-	wmNull            = 0x0000
-	wmSize            = 0x0005
-	wmClose           = 0x0010
-	wmShowWindow      = 0x0018
-	wmContextMenu     = 0x007B
-	wmNcCalcSize      = 0x0083
-	wmNcLButtonDown   = 0x00A1
-	wmLButtonUp       = 0x0202
-	wmRButtonUp       = 0x0205
-	wmTrayIcon        = 0x8000 + 10 // WM_APP + 10 : clics sur l'icône de notification
-	wmVisibilityCheck = 0x8000 + 11 // WM_APP + 11 : la fenêtre a changé (anti-veille à revoir)
-	swHide            = 0
-	swShow            = 5
-	swMinimize        = 6
-	swShowMinNoActive = 7
-	swMaximize        = 3
-	swRestore         = 9
+	gwlpWndProc        = -4
+	wmNull             = 0x0000
+	wmSize             = 0x0005
+	wmClose            = 0x0010
+	wmWindowPosChanged = 0x0047
+	wmContextMenu      = 0x007B
+	wmNcCalcSize       = 0x0083
+	wmNcLButtonDown    = 0x00A1
+	wmLButtonUp        = 0x0202
+	wmRButtonUp        = 0x0205
+	wmTrayIcon         = 0x8000 + 10 // WM_APP + 10 : clics sur l'icône de notification
+	wmVisibilityCheck  = 0x8000 + 11 // WM_APP + 11 : la fenêtre a changé (anti-veille à revoir)
+	swHide             = 0
+	swShow             = 5
+	swMinimize         = 6
+	swShowMinNoActive  = 7
+	swMaximize         = 3
+	swRestore          = 9
 )
 
 // États de la fenêtre, comme ceux de WM_SIZE.
@@ -75,6 +75,7 @@ type FrameEvents struct {
 	CloseRequested    func() bool     // bouton × ou Alt+F4 ; true : l'appli s'en charge (fenêtre cachée), pas de fermeture
 	StateChanged      func(state int) // réduite, agrandie ou restaurée (StateMinimized…)
 	VisibilityChanged func()          // fenêtre montrée, cachée, réduite ou restaurée
+	FrameActionDone   func()          // fin d'un clic sur le cadre (déplacement, redimensionnement)
 }
 
 var (
@@ -127,8 +128,20 @@ func frameWndProc(hwnd, msg, wp, lp uintptr) uintptr {
 		if ev.CloseRequested != nil && ev.CloseRequested() {
 			return 0
 		}
-	case wmShowWindow:
-		procPostMessageW.Call(hwnd, wmVisibilityCheck, 0, 0)
+	case wmNcLButtonDown:
+		// Clic sur le cadre ou sur l'en-tête (BeginFrameAction) : Windows ne rend la main qu'une
+		// fois le bouton relâché. go-webview2 a donné le focus à la fenêtre et non à la page, qui
+		// ne reçoit plus le clavier ni la manette : l'appli le lui rend.
+		r, _, _ := procCallWindowProcW.Call(frameOrigProc, hwnd, msg, wp, lp)
+		call(ev.FrameActionDone)
+		return r
+	case wmWindowPosChanged:
+		// Fenêtre montrée ou cachée. Envoyé une fois le changement fait (WM_SHOWWINDOW arrive
+		// avant) : même quand ShowWindow vient d'un autre thread (raccourci global), la
+		// vérification voit le nouvel état.
+		if pos := *(**winWindowPos)(unsafe.Pointer(&lp)); pos.Flags&(swpShowWindow|swpHideWindow) != 0 { // adresse fournie par Windows
+			procPostMessageW.Call(hwnd, wmVisibilityCheck, 0, 0)
+		}
 	case wmVisibilityCheck:
 		call(ev.VisibilityChanged)
 		return 0
@@ -157,6 +170,24 @@ func frameWndProc(hwnd, msg, wp, lp uintptr) uintptr {
 	}
 	r, _, _ := procCallWindowProcW.Call(frameOrigProc, hwnd, msg, wp, lp)
 	return r
+}
+
+// winWindowPos reprend WINDOWPOS.
+type winWindowPos struct {
+	Hwnd, InsertAfter uintptr
+	X, Y, Cx, Cy      int32
+	Flags             uint32
+}
+
+const (
+	swpShowWindow = 0x0040
+	swpHideWindow = 0x0080
+)
+
+// IsForeground indique si la fenêtre est au premier plan.
+func IsForeground(hwnd uintptr) bool {
+	fg, _, _ := procGetForegroundWindow.Call()
+	return fg == hwnd
 }
 
 // Minimize réduit la fenêtre. Si un autre programme (le jeu qui vient d'être

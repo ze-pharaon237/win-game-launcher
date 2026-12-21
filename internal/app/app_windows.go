@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jchv/go-webview2"
+	"github.com/jchv/go-webview2/pkg/edge"
 
 	"gamelauncher/internal/config"
 	"gamelauncher/internal/game"
@@ -37,13 +38,17 @@ type app struct {
 	coverMu      sync.Mutex          // une seule passe de jaquettes à la fois
 	full         win.Fullscreen      // utilisé seulement sur le thread de la fenêtre
 	details      *media.DetailsCache // textes des fiches (details.json)
-	hotkeys      *win.Hotkeys        // raccourci global « afficher la fenêtre »
+	hotkeys      *win.Hotkeys        // raccourcis globaux « afficher » et « réduire la fenêtre »
 	tray         *win.Tray           // icône de la zone de notification
 	awake        *win.KeepAwake      // pas de mise en veille en mode console
 	quitting     bool                // « Quitter » demandé : le bouton × ne cache plus la fenêtre
 
 	stateMu  sync.Mutex
 	winState int // dernier état de la fenêtre envoyé à l'interface (win.StateMinimized…), -1 : jamais
+
+	chrome *edge.Chromium // WebView2 sous go-webview2 (webview_windows.go) ; nil : introuvable
+	sleep  *pageSleep     // page en pause fenêtre réduite ou cachée ; nil : impossible
+	queue  pageQueue      // messages pour la page gardés pendant ce temps
 
 	mu       sync.Mutex
 	settings config.Settings
@@ -64,14 +69,19 @@ func (a *app) bind(name string, fn any) error {
 	return a.w.Bind(name, wrapped)
 }
 
-// eval exécute du JavaScript dans la page, depuis n'importe quelle goroutine.
+// eval exécute du JavaScript dans la page, depuis n'importe quelle goroutine. Fenêtre réduite
+// ou cachée, il attend son retour (pageQueue).
 func (a *app) eval(fn string, arg any) {
 	data, err := json.Marshal(arg)
 	if err != nil {
 		logging.Error("app", "", "%s : %v", fn, err)
 		return
 	}
-	a.w.Dispatch(func() { a.w.Eval("window." + fn + "(" + string(data) + ")") })
+	js := "window." + fn + "(" + string(data) + ")"
+	if a.queue.hold(msgKey(fn, arg), js) {
+		return
+	}
+	a.w.Dispatch(func() { a.w.Eval(js) })
 }
 
 // hwnd : la fenêtre de l'appli, pour internal/win.
@@ -176,6 +186,8 @@ func Run(version string) {
 	}
 	defer w.Destroy()
 	a.w = w
+	a.chrome = chromiumOf(w)
+	a.sleep = newPageSleep(w, a.chrome)
 	w.SetSize(1000, 600, webview2.HintMin)
 	hwnd := a.hwnd()
 	a.tray = win.NewTray(hwnd)
@@ -193,12 +205,12 @@ func Run(version string) {
 			win.MinimizeNoActivate(hwnd)
 		}
 	}
-	a.hotkeys = win.StartHotkeys(a.showWindow)
-	if key := a.settings.Shortcuts.ShowWindow; key != "" {
-		if err := a.setShowHotkey(key); err != nil {
-			logging.Warn("app", "", "raccourci global « afficher la fenêtre » : %v", err)
+	a.hotkeys = win.StartHotkeys(a.hotkeyPressed)
+	if sc := a.settings.Shortcuts; sc.ShowWindow != "" || sc.MinimizeWindow != "" {
+		if err := a.setHotkeys(sc); err != nil {
+			logging.Warn("app", "", "raccourcis globaux : %v", err)
 		} else {
-			logging.Info("app", "", "raccourci global « afficher la fenêtre » : %s", key)
+			logging.Info("app", "", "raccourcis globaux : afficher la fenêtre %q, réduire la fenêtre %q", sc.ShowWindow, sc.MinimizeWindow)
 		}
 	}
 
@@ -223,6 +235,7 @@ func Run(version string) {
 		"goGameDetails":   a.gameDetails,
 		"goWindow":        a.windowAction,
 		"goWindowMaxed":   a.windowMaximized,
+		"goPauseHotkeys":  a.pauseHotkeys,
 	} {
 		if err := a.bind(name, fn); err != nil {
 			fatal(fmt.Sprintf("Erreur interne (%s) : %v", name, err))

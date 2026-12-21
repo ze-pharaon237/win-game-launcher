@@ -98,6 +98,8 @@
   .scanning { color: var(--muted); font-size: 13px; }
   .scanning::before { content: "⟳ "; display: inline-block; animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
+  /* Fenêtre réduite ou cachée : animations arrêtées (si WebView2 n'a pas pu mettre la page en pause). */
+  body.minimized *, body.minimized *::before, body.minimized *::after { animation-play-state: paused !important; }
   /* Jaquettes en cours de téléchargement ou de recherche ; en pause quand le Steam Store limite les requêtes. */
   .cover-status.paused { color: #e3b341; }
   .cover-status.paused::before { content: "⏸ "; animation: none; }
@@ -1020,6 +1022,11 @@
               S'il est déjà pris par un autre programme, l'enregistrement est refusé.</small></div>
             <div class="ctl"><input type="text" class="keybox" id="key-show" readonly><button class="ghost" data-clear="key-show" title="Désactiver">✕</button></div>
           </div>
+          <div class="srow">
+            <div class="lbl"><b>Réduire la fenêtre, depuis n'importe où</b><small>Comme le bouton — de l'en-tête. Peut être le même raccourci que
+              « Afficher la fenêtre » : il réduit alors la fenêtre si elle est au premier plan, et la fait apparaître sinon.</small></div>
+            <div class="ctl"><input type="text" class="keybox" id="key-minimize" readonly><button class="ghost" data-clear="key-minimize" title="Désactiver">✕</button></div>
+          </div>
         </div>
       </section>
 
@@ -1160,7 +1167,7 @@
     coverPending: new Set(), // jeux dont la jaquette est en cours (téléchargement, recherche)
   };
   // Réglages venus de Go (goGetPrefs) : effets visuels et lancement.
-  let prefs = { effects: {}, launch: { minimize: true }, shortcuts: { fullscreen: "F11", fps: "F3", showWindow: "" } };
+  let prefs = { effects: {}, launch: { minimize: true }, shortcuts: { fullscreen: "F11", fps: "F3", showWindow: "", minimizeWindow: "" } };
   const fx = () => prefs.effects || {};
   function applyPrefs(p) {
     prefs = { ...prefs, ...p };
@@ -1234,23 +1241,23 @@
   };
 
   // Appelé par Go pendant la passe de jaquettes : jeux dont la jaquette est en
-  // cours (la liste remplace la précédente), et wait : secondes de pause quand le
-  // Steam Store limite les requêtes. Les cartes déjà affichées sont mises à jour
-  // sans tout redessiner.
+  // cours (la liste remplace la précédente), et until : fin de la pause (millisecondes
+  // Unix, 0 sans pause) quand le Steam Store limite les requêtes. Les cartes déjà
+  // affichées sont mises à jour sans tout redessiner.
   let coverWaitTimer;
-  window.onCoverPending = ({ ids, wait }) => {
+  window.onCoverPending = ({ ids, until }) => {
     state.coverPending = new Set(ids || []);
     for (const ph of document.querySelectorAll(".placeholder[data-game]"))
       ph.classList.toggle("loading", state.coverPending.has(ph.dataset.game));
     const n = state.coverPending.size, box = $("cover-status");
     const what = n > 1 ? `${n} jaquettes` : "1 jaquette";
     clearInterval(coverWaitTimer);
-    box.classList.toggle("paused", wait > 0);
+    const end = until || 0, paused = end > Date.now();
+    box.classList.toggle("paused", paused);
     box.hidden = n === 0;
     box.title = "";
-    if (!(wait > 0)) { box.textContent = `${what} en cours…`; return; }
+    if (!paused) { box.textContent = `${what} en cours…`; return; }
     box.title = "Le Steam Store refuse les recherches trop rapprochées : elles reprennent toutes seules après une pause.";
-    const end = Date.now() + wait * 1000;
     const tick = () => {
       const s = Math.max(0, Math.ceil((end - Date.now()) / 1000));
       box.textContent = `Steam limite les recherches : ${what} en attente, reprise dans ${s} s`;
@@ -2000,8 +2007,10 @@
   // Appelé par Go quand la fenêtre est agrandie ou restaurée.
   window.onWindowState = ({ maximized, minimized }) => {
     state.minimized = !!minimized;
+    document.body.classList.toggle("minimized", state.minimized);
     if (minimized) return;
     pad.held = {}; // boutons gardés enfoncés pendant la partie : pas d'action au retour
+    startPad();
     document.body.classList.toggle("maximized", maximized);
     $("win-max").innerHTML = maximized ? "&#xE923;" : "&#xE922;";
     $("win-max").title = maximized ? "Restaurer" : "Agrandir";
@@ -2252,7 +2261,7 @@
       add(n.closest(".ctl"), () => fieldValue(n) === (getPath(defaults.values, path) ?? ""),
         () => setField(n, getPath(defaults.values, path)));
     }
-    for (const [id, key] of [["key-fullscreen", "fullscreen"], ["key-fps", "fps"], ["key-show", "showWindow"]]) {
+    for (const [id, key] of [["key-fullscreen", "fullscreen"], ["key-fps", "fps"], ["key-show", "showWindow"], ["key-minimize", "minimizeWindow"]]) {
       add($(id).closest(".ctl"), () => keyBoxes[key]?.get() === (defaults.values?.shortcuts?.[key] ?? ""),
         () => keyBoxes[key].set(defaults.values.shortcuts[key]));
     }
@@ -2339,7 +2348,9 @@
     keyBoxes.fullscreen = keyBox($("key-fullscreen"), s.shortcuts?.fullscreen);
     keyBoxes.fps = keyBox($("key-fps"), s.shortcuts?.fps);
     keyBoxes.showWindow = keyBox($("key-show"), s.shortcuts?.showWindow);
-    const clears = { "key-fullscreen": keyBoxes.fullscreen, "key-fps": keyBoxes.fps, "key-show": keyBoxes.showWindow };
+    keyBoxes.minimizeWindow = keyBox($("key-minimize"), s.shortcuts?.minimizeWindow);
+    const clears = { "key-fullscreen": keyBoxes.fullscreen, "key-fps": keyBoxes.fps, "key-show": keyBoxes.showWindow,
+      "key-minimize": keyBoxes.minimizeWindow };
     for (const b of document.querySelectorAll("[data-clear]")) b.onclick = () => { clears[b.dataset.clear].clear(); refreshSettings(); };
 
     readSettings = () => {
@@ -2424,13 +2435,22 @@
     return name ? [...modsOf(e), name].join("+") : null;
   }
 
-  // Case de raccourci : clic, puis appui sur la touche ou la combinaison ; Échap annule.
+  // Case de raccourci : clic, puis appui sur la touche ou la combinaison ; Échap annule. Pendant
+  // la saisie, les raccourcis globaux sont retirés : Windows garderait sinon l'appui pour lui
+  // (on ne pourrait pas mettre « Réduire la fenêtre » sur le raccourci de « Afficher la fenêtre »).
+  const pauseHotkeys = (on) => call("goPauseHotkeys", on).catch(() => {});
   function keyBox(input, value) {
     let before = value || "";
     input.value = before;
     input.placeholder = "Aucun";
-    input.onfocus = () => { input.classList.add("capture"); input.value = ""; input.placeholder = "Appuie sur une touche…"; };
-    input.onblur = () => { input.classList.remove("capture"); input.value = before; input.placeholder = "Aucun"; };
+    input.onfocus = () => {
+      input.classList.add("capture"); input.value = ""; input.placeholder = "Appuie sur une touche…";
+      pauseHotkeys(true);
+    };
+    input.onblur = () => {
+      input.classList.remove("capture"); input.value = before; input.placeholder = "Aucun";
+      pauseHotkeys(false);
+    };
     input.onkeydown = (e) => {
       if (e.key === "Tab" && !modsOf(e).length) return; // passer au champ suivant
       e.preventDefault();
@@ -2713,37 +2733,39 @@
 
   // Lecture des manettes à chaque image. Les directions se répètent quand on
   // les garde enfoncées ; les autres boutons agissent une fois par appui.
+  // Fenêtre en arrière-plan (un jeu est lancé), réduite ou cachée : la manette est
+  // ignorée et la boucle s'arrête (elle tournerait sinon à chaque image pendant
+  // toute la partie) ; elle repart quand la fenêtre revient au premier plan.
+  const padActive = () => document.hasFocus() && !document.hidden && !state.minimized;
   function padLoop(now) {
+    if (!padActive()) { pad.held = {}; pad.running = false; return; }
     const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
     if (!pads.length) { pad.running = false; return; }
-    // Fenêtre en arrière-plan (un jeu est lancé) : on ignore la manette.
-    if (document.hasFocus() && !state.minimized) {
-      const down = {};
-      for (const p of pads) {
-        p.buttons.forEach((b, i) => { if (b.pressed) down[i] = true; });
-        const [x = 0, y = 0] = p.axes;
-        if (y < -0.6) down[PAD.UP] = true;
-        if (y > 0.6) down[PAD.DOWN] = true;
-        if (x < -0.6) down[PAD.LEFT] = true;
-        if (x > 0.6) down[PAD.RIGHT] = true;
-      }
-      for (const i of Object.keys(down).map(Number)) {
-        const repeat = (i >= PAD.UP && i <= PAD.RIGHT) || i === PAD.LT || i === PAD.RT;
-        if (!pad.held[i]) { pad.since[i] = now; pad.next[i] = now + 380; padPress(i); }
-        else if (repeat && now >= pad.next[i]) { pad.next[i] = now + padRepeat(i, now - pad.since[i]); padPress(i); }
-      }
-      pad.held = down;
-    } else {
-      pad.held = {};
+    const down = {};
+    for (const p of pads) {
+      p.buttons.forEach((b, i) => { if (b.pressed) down[i] = true; });
+      const [x = 0, y = 0] = p.axes;
+      if (y < -0.6) down[PAD.UP] = true;
+      if (y > 0.6) down[PAD.DOWN] = true;
+      if (x < -0.6) down[PAD.LEFT] = true;
+      if (x > 0.6) down[PAD.RIGHT] = true;
     }
+    for (const i of Object.keys(down).map(Number)) {
+      const repeat = (i >= PAD.UP && i <= PAD.RIGHT) || i === PAD.LT || i === PAD.RT;
+      if (!pad.held[i]) { pad.since[i] = now; pad.next[i] = now + 380; padPress(i); }
+      else if (repeat && now >= pad.next[i]) { pad.next[i] = now + padRepeat(i, now - pad.since[i]); padPress(i); }
+    }
+    pad.held = down;
     requestAnimationFrame(padLoop);
   }
   function startPad() {
-    if (pad.running) return;
+    if (pad.running || !padActive()) return;
     pad.running = true;
     requestAnimationFrame(padLoop);
   }
   window.addEventListener("gamepadconnected", startPad);
+  window.addEventListener("focus", startPad);
+  document.addEventListener("visibilitychange", startPad);
   startPad(); // manette déjà branchée (elle n'apparaît qu'après un premier appui)
 
   // Présentation enregistrée, puis recherche des jeux.

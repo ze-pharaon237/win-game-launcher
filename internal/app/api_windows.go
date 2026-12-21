@@ -180,8 +180,8 @@ func (a *app) saveSettings(in config.Settings) ([]string, error) {
 	if err := s.Shortcuts.Check(); err != nil {
 		return nil, err
 	}
-	// Raccourci global d'abord : s'il est refusé (déjà pris), rien n'est enregistré.
-	if err := a.setShowHotkey(s.Shortcuts.ShowWindow); err != nil {
+	// Raccourcis globaux d'abord : si l'un est refusé (déjà pris), rien n'est enregistré.
+	if err := a.setHotkeys(s.Shortcuts); err != nil {
 		return nil, err
 	}
 	a.mu.Lock()

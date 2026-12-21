@@ -28,8 +28,45 @@ func (a *app) frameEvents() win.FrameEvents {
 			return false
 		},
 		StateChanged:      a.sendWindowState,
-		VisibilityChanged: a.updateAwake,
+		VisibilityChanged: a.visibilityChanged,
+		FrameActionDone:   a.focusPage,
 	}
+}
+
+// focusPage rend le focus à la page (clavier et manette) si la fenêtre est au premier plan :
+// après un déplacement de la fenêtre par son en-tête, ou à son retour (le focus donné par
+// Windows à l'activation est perdu tant que la page est en pause). Sur le thread de la fenêtre.
+func (a *app) focusPage() {
+	hwnd := a.hwnd()
+	if a.chrome != nil && win.State(hwnd) != win.StateMinimized && win.IsForeground(hwnd) {
+		a.chrome.Focus()
+	}
+}
+
+// visibilityChanged : fenêtre montrée, cachée, réduite ou restaurée (sur son thread).
+func (a *app) visibilityChanged() {
+	a.updateAwake()
+	a.updatePage()
+}
+
+// updatePage met la page en pause quand la fenêtre est réduite ou cachée (webview_windows.go) ;
+// à son retour, la page reprend et reçoit les messages gardés entre-temps.
+func (a *app) updatePage() {
+	hidden := win.State(a.hwnd()) == win.StateMinimized
+	if hidden {
+		a.queue.setHidden(true)
+		a.sleep.setHidden(true)
+		return
+	}
+	a.sleep.setHidden(false)
+	held := a.queue.setHidden(false)
+	for _, js := range held {
+		a.w.Eval(js)
+	}
+	if len(held) > 0 {
+		logging.Debug("app", "", "fenêtre visible : %d messages gardés envoyés à la page", len(held))
+	}
+	a.focusPage()
 }
 
 // sendWindowState prévient l'interface quand la fenêtre est réduite ou cachée (clavier
@@ -95,11 +132,7 @@ func (a *app) windowAction(action string) error {
 	hwnd := a.hwnd()
 	switch action {
 	case "minimize":
-		if a.hideOnMinimize() {
-			a.hideWindow() // dans la zone de notification plutôt que la barre des tâches
-			return nil
-		}
-		win.Minimize(hwnd)
+		a.minimizeWindow()
 	case "maximize":
 		win.ToggleMaximize(hwnd)
 	case "close":
@@ -116,6 +149,15 @@ func (a *app) windowAction(action string) error {
 	return nil
 }
 
+// minimizeWindow : bouton — et raccourci global « réduire la fenêtre ». Sur le thread de la fenêtre.
+func (a *app) minimizeWindow() {
+	if a.hideOnMinimize() {
+		a.hideWindow() // dans la zone de notification plutôt que la barre des tâches
+		return
+	}
+	win.Minimize(a.hwnd())
+}
+
 // windowMaximized indique si la fenêtre est agrandie (pour l'icône du bouton).
 func (a *app) windowMaximized() bool { return win.IsMaximized(a.hwnd()) }
 
@@ -130,18 +172,54 @@ func (a *app) setFullscreen(on bool) bool {
 	return got
 }
 
-// setShowHotkey change le raccourci global « afficher la fenêtre » (vide : aucun).
-func (a *app) setShowHotkey(text string) error {
-	var k win.Hotkey
-	if text != "" {
+// Numéros des raccourcis globaux (win.Hotkeys).
+const (
+	hotkeyShow     = 1 // afficher la fenêtre ; même raccourci que « réduire » : alterne
+	hotkeyMinimize = 2 // réduire la fenêtre
+)
+
+// setHotkeys met en place les raccourcis globaux « afficher » et « réduire la fenêtre » (vide :
+// aucun). Même raccourci pour les deux : un seul est enregistré, qui alterne (hotkeyPressed).
+// Si l'un est refusé (déjà pris), les anciens restent.
+func (a *app) setHotkeys(sc config.ShortcutSettings) error {
+	minimize := sc.MinimizeWindow
+	if sc.ToggleWindow() {
+		minimize = ""
+	}
+	keys := map[int]win.Hotkey{}
+	for id, text := range map[int]string{hotkeyShow: sc.ShowWindow, hotkeyMinimize: minimize} {
+		if text == "" {
+			continue
+		}
 		s, err := config.ParseShortcut(text)
 		if err != nil {
 			return err
 		}
-		k = win.Hotkey{Mods: s.Mods, Key: s.VK, Name: s.String()}
+		keys[id] = win.Hotkey{Mods: s.Mods, Key: s.VK, Name: s.String()}
 	}
-	return a.hotkeys.Set(k)
+	return a.hotkeys.Set(keys)
 }
+
+// hotkeyPressed : appui sur un raccourci global, sur le thread des raccourcis (qui a le droit de
+// mettre la fenêtre au premier plan, voir showWindow).
+func (a *app) hotkeyPressed(id int) {
+	a.mu.Lock()
+	toggle := a.settings.Shortcuts.ToggleWindow()
+	a.mu.Unlock()
+	hwnd := a.hwnd()
+	shown := win.State(hwnd) != win.StateMinimized
+	switch {
+	case id == hotkeyMinimize && shown, id == hotkeyShow && toggle && shown && win.IsForeground(hwnd):
+		a.w.Dispatch(a.minimizeWindow)
+	case id == hotkeyShow:
+		a.showWindow()
+	}
+}
+
+// pauseHotkeys retire les raccourcis globaux pendant la saisie d'un raccourci dans les
+// paramètres, puis les remet (goPauseHotkeys) : sinon Windows garderait pour lui l'appui sur un
+// raccourci déjà pris, et la case ne le verrait pas.
+func (a *app) pauseHotkeys(on bool) error { return a.hotkeys.Pause(on) }
 
 // trayTip : texte au survol de l'icône, avec le nombre de jeux et le dernier lancé.
 func (a *app) trayTip() string {

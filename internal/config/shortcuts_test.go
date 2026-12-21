@@ -42,8 +42,18 @@ func TestShortcutsCheck(t *testing.T) {
 	if err := (ShortcutSettings{}).Check(); err != nil {
 		t.Fatalf("raccourcis désactivés refusés : %v", err)
 	}
+	// Afficher et réduire la fenêtre : même raccourci permis (il alterne), après normalisation.
+	toggle := ShortcutSettings{ShowWindow: "Ctrl+Alt+G", MinimizeWindow: "alt+ctrl+g"}.Normalized()
+	if err := toggle.Check(); err != nil || !toggle.ToggleWindow() {
+		t.Fatalf("afficher et réduire sur le même raccourci : %v, alterne=%v", err, toggle.ToggleWindow())
+	}
+	if (ShortcutSettings{ShowWindow: "Ctrl+Alt+G", MinimizeWindow: "Ctrl+Alt+H"}).ToggleWindow() ||
+		(ShortcutSettings{}).ToggleWindow() {
+		t.Error("ToggleWindow vrai pour deux raccourcis différents ou désactivés")
+	}
 	bad := map[string]ShortcutSettings{
 		"en double": {Fullscreen: "F11", FPS: "f11"},
+		"réduire":   {Fullscreen: "F11", MinimizeWindow: "F11"},
 		"déjà pris": {FPS: "F5"},
 		"Windows":   {ShowWindow: "F12"},
 		"touche":    {ShowWindow: "Ctrl+?"},

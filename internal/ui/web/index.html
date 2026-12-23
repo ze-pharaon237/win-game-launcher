@@ -74,7 +74,7 @@
     <button data-page="system"><i class="ico">&#xE770;</i>Système</button>
     <button data-page="appearance"><i class="ico">&#xE790;</i>Apparence</button>
     <button data-page="console"><i class="ico">&#xE7FC;</i>Mode console</button>
-    <button data-page="shortcuts"><i class="ico">&#xE765;</i>Raccourcis clavier</button>
+    <button data-page="shortcuts"><i class="ico">&#xE765;</i>Raccourcis</button>
     <button data-page="covers"><i class="ico">&#xE8B9;</i>Jaquettes</button>
     <button data-page="hidden"><i class="ico">&#xED1A;</i>Jeux masqués<span class="badge-n" id="hidden-count"></span></button>
     <button data-page="log"><i class="ico">&#xE8A5;</i>Journal</button>
@@ -310,7 +310,7 @@
       <section class="s-page" data-page="console" hidden>
         <h2>Mode console</h2>
         <p class="lead">Tout se combine, sauf la vague avec le carrousel 3D, qui avance déjà le jeu du centre. Le compteur d'images
-          par seconde (voir Raccourcis clavier) montre si un effet fait ramer.</p>
+          par seconde (voir Raccourcis) montre si un effet fait ramer.</p>
         <div class="s-cap">Disposition</div>
         <div class="group">
           <div class="srow">
@@ -365,7 +365,8 @@
       </section>
 
       <section class="s-page" data-page="shortcuts" hidden>
-        <h2>Raccourcis clavier</h2>
+        <h2>Raccourcis</h2>
+        <div class="s-cap">Clavier</div>
         <p class="lead">Clique dans une case puis appuie sur la touche ou la combinaison ; Échap annule, ✕ désactive le raccourci.
           Une lettre, un chiffre ou une flèche demande Ctrl, Alt ou Win ; une touche F1 à F24 peut rester seule.</p>
         <div class="group">
@@ -386,6 +387,39 @@
             <div class="lbl"><b>Réduire la fenêtre, depuis n'importe où</b><small>Comme le bouton — de l'en-tête. Peut être le même raccourci que
               « Afficher la fenêtre » : il réduit alors la fenêtre si elle est au premier plan, et la fait apparaître sinon.</small></div>
             <div class="ctl"><input type="text" class="keybox" id="key-minimize" readonly><button class="ghost" data-clear="key-minimize" title="Désactiver">✕</button></div>
+          </div>
+        </div>
+        <div class="s-cap">Manette</div>
+        <div class="group">
+          <div class="srow">
+            <label class="lbl" for="pad-toggle"><b>Bouton Xbox : afficher ou réduire la fenêtre</b><small>Le bouton rond lumineux au centre de
+              la manette, depuis n'importe où, même pendant une partie : il réduit la fenêtre si elle est au premier plan, et la fait
+              apparaître sinon. Indépendant des raccourcis clavier ci-dessus.</small>
+              <small class="warn-note">Ce bouton sert aussi à d'autres programmes, qui réagissent en même temps que l'appli s'ils sont
+              installés : la Xbox Game Bar s'ouvre (désactivable dans Paramètres Windows &gt; Jeux &gt; Xbox Game Bar), Steam ouvre Big
+              Picture ou son menu en jeu (réglable dans les paramètres Manette de Steam), comme d'autres launchers ou outils de manette.</small>
+              <small class="warn-note">Manettes Xbox et compatibles seulement (XInput). Une manette PlayStation branchée directement
+              n'est pas vue : il faut un outil qui la fait passer pour une manette Xbox (DS4Windows…), son bouton PS joue alors ce
+              rôle. Steam Input ne le fait que pour les jeux lancés par Steam.</small></label>
+            <div class="ctl"><label class="switch"><input type="checkbox" id="pad-toggle"></label></div>
+          </div>
+          <div class="srow sub">
+            <label class="lbl" for="pad-trigger"><b>Déclenchement</b><small>Un maintien évite de réduire la fenêtre ou de la faire
+              apparaître par erreur.</small></label>
+            <div class="ctl"><select id="pad-trigger">
+              <option value="press">Un appui</option>
+              <option value="hold">Un maintien</option>
+            </select></div>
+          </div>
+          <div class="srow sub">
+            <label class="lbl" for="pad-hold"><b>Durée du maintien</b><small>Le temps de garder le bouton enfoncé.</small></label>
+            <div class="ctl"><select id="pad-hold" data-num>
+              <option value="500">0,5 seconde</option>
+              <option value="1000">1 seconde</option>
+              <option value="1500">1,5 seconde</option>
+              <option value="2000">2 secondes</option>
+              <option value="3000">3 secondes</option>
+            </select></div>
           </div>
         </div>
       </section>

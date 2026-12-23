@@ -355,6 +355,7 @@ label.lbl { cursor: pointer; }
 .lbl small, .lead { line-height: 1.45; }
 .lbl small { color: var(--muted); font-size: 12.5px; user-select: text; }
 .lbl small:empty { display: none; }
+.lbl small.warn-note { margin-top: 4px; }
 :is(.lbl small, .lead) code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
 .mono { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12.5px; user-select: text; word-break: break-all; }
 .srow .ctl { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }

@@ -43,8 +43,9 @@ type app struct {
 	awake        *win.KeepAwake      // pas de mise en veille en mode console
 	quitting     bool                // « Quitter » demandé : le bouton × ne cache plus la fenêtre
 
-	stateMu  sync.Mutex
-	winState int // dernier état de la fenêtre envoyé à l'interface (win.StateMinimized…), -1 : jamais
+	stateMu       sync.Mutex
+	winState      int  // dernier état de la fenêtre envoyé à l'interface (win.StateMinimized…), -1 : jamais
+	hotkeysPaused bool // saisie d'un raccourci en cours dans les paramètres
 
 	chrome *edge.Chromium // WebView2 sous go-webview2 (webview_windows.go) ; nil : introuvable
 	sleep  *pageSleep     // page en pause fenêtre réduite ou cachée ; nil : impossible
@@ -60,8 +61,9 @@ type app struct {
 	cachedList   []game.Game // liste de games.json, pour la page, jusqu'à la fin du premier scan
 	lastCache    []byte      // contenu de games.json écrit au dernier scan
 
-	watcher watcher // nouveaux jeux détectés tout seuls (watch_windows.go)
-	upd     updater // nouvelle version (update_windows.go)
+	watcher watcher  // nouveaux jeux détectés tout seuls (watch_windows.go)
+	upd     updater  // nouvelle version (update_windows.go)
+	pad     padWatch // bouton Xbox de la manette (gamepad_windows.go)
 
 	detailsBusy map[string]bool  // fiches en cours de préparation
 	sizes       map[string]int64 // taille du dossier de chaque jeu, calculée à l'ouverture de sa fiche
@@ -223,13 +225,14 @@ func Run(version string) {
 		}
 	}
 	a.hotkeys = win.StartHotkeys(a.hotkeyPressed)
-	if sc := a.settings.Shortcuts; sc.ShowWindow != "" || sc.MinimizeWindow != "" {
-		if err := a.setHotkeys(sc); err != nil {
+	if sc, pad := a.settings.Shortcuts, a.settings.Gamepad.Toggle; sc.ShowWindow != "" || sc.MinimizeWindow != "" || pad {
+		if err := a.setHotkeys(sc, pad); err != nil {
 			logging.Warn("app", "", "raccourcis globaux : %v", err)
 		} else {
 			logging.Info("app", "", "raccourcis globaux : afficher la fenêtre %q, réduire la fenêtre %q", sc.ShowWindow, sc.MinimizeWindow)
 		}
 	}
+	a.applyGamepad()
 
 	for name, fn := range map[string]any{
 		"goScan":          a.startScan,

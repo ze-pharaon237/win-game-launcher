@@ -28,6 +28,7 @@ type Settings struct {
 	System    SystemSettings      `json:"system"`
 	Effects   EffectsSettings     `json:"effects"`
 	Shortcuts ShortcutSettings    `json:"shortcuts"`
+	Gamepad   GamepadSettings     `json:"gamepad"`
 	Covers    CoverSettings       `json:"covers"`
 	Log       LogSettings         `json:"log"`
 	Updates   UpdateSettings      `json:"updates"`
@@ -102,6 +103,30 @@ func (u UpdateSettings) Interval() time.Duration {
 		return 24 * time.Hour
 	}
 	return 0
+}
+
+// GamepadSettings : bouton Xbox de la manette (le bouton rond lumineux), lu même quand la
+// fenêtre est cachée ou qu'un jeu est au premier plan. Désactivé par défaut : la Xbox Game Bar
+// et Steam s'en servent aussi.
+type GamepadSettings struct {
+	Toggle  bool   `json:"toggle"`  // afficher ou réduire la fenêtre
+	Trigger string `json:"trigger"` // press (un appui) ou hold (un maintien)
+	HoldMs  int    `json:"holdMs"`  // durée du maintien, en millisecondes (une valeur de gamepadHolds)
+}
+
+var (
+	gamepadTriggers = map[string]bool{"press": true, "hold": true}
+	gamepadHolds    = map[int]bool{500: true, 1000: true, 1500: true, 2000: true, 3000: true}
+)
+
+const gamepadHoldDefault = 1000
+
+// Hold : durée pendant laquelle garder le bouton enfoncé ; 0 pour un simple appui.
+func (g GamepadSettings) Hold() time.Duration {
+	if g.Trigger != "hold" {
+		return 0
+	}
+	return time.Duration(g.HoldMs) * time.Millisecond
 }
 
 // EffectsSettings : effets visuels de l'interface, chacun désactivable.
@@ -210,6 +235,7 @@ func Defaults() Settings {
 			Inertia: true, DirectionalBg: true, Reflection: true, Lift: liftDefault,
 			Scale: scaleDefault, NeighborScale: neighborScaleDefault},
 		Shortcuts: defaultShortcuts(),
+		Gamepad:   GamepadSettings{Trigger: "press", HoldMs: gamepadHoldDefault},
 		Covers:    CoverSettings{SteamSearch: true},
 		Log:       LogSettings{Level: "info"},
 		Updates:   UpdateSettings{Auto: true, When: "daily", Action: "notify"},
@@ -324,6 +350,12 @@ func (s Settings) Normalized() Settings {
 	s.Effects.Scale = max(0, min(scaleMax, s.Effects.Scale))
 	s.Effects.NeighborScale = max(0, min(neighborScaleMax, s.Effects.NeighborScale))
 	s.Shortcuts = s.Shortcuts.Normalized()
+	if !gamepadTriggers[s.Gamepad.Trigger] {
+		s.Gamepad.Trigger = "press"
+	}
+	if !gamepadHolds[s.Gamepad.HoldMs] {
+		s.Gamepad.HoldMs = gamepadHoldDefault
+	}
 	if !updateWhen[s.Updates.When] {
 		s.Updates.When = "daily"
 	}

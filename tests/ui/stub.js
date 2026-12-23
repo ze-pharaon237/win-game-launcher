@@ -26,6 +26,7 @@
       consoleShape: "flat", wave: true, depthOfField: true, inertia: true, motionBlur: false, directionalBg: true,
       reflection: true, scale: 20, neighborScale: 45, lift: 24 },
     shortcuts: { fullscreen: "F11", fps: "F3", showWindow: "", minimizeWindow: "" },
+    gamepad: { toggle: false, trigger: "press", holdMs: 1000 },
     covers: { steamSearch: true }, log: { dir: "", level: "info" },
     updates: { auto: true, when: "daily", action: "notify", lastCheck: 0 },
     display: { view: "grid", cardSize: 170, sort: "name", fullscreen: false },

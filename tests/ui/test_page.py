@@ -202,6 +202,28 @@ def test_save_settings(page: Page):
     no_errors(page, errors)
 
 
+def test_gamepad_settings(page: Page):
+    errors = open_page(page, games=SCANNED)
+    page.click("#settings-btn")
+    page.click('.s-nav button[data-page="shortcuts"]')
+    # Désactivé par défaut : déclenchement et durée grisés.
+    expect(page.locator("#pad-toggle")).not_to_be_checked()
+    expect(page.locator("#pad-trigger")).to_be_disabled()
+    expect(page.locator("#pad-hold")).to_be_disabled()
+    page.locator('label.switch:has(#pad-toggle)').click()
+    expect(page.locator("#pad-trigger")).to_be_enabled()
+    # La durée ne compte que pour un maintien.
+    expect(page.locator("#pad-hold")).to_be_disabled()
+    page.select_option("#pad-trigger", "hold")
+    expect(page.locator("#pad-hold")).to_be_enabled()
+    page.select_option("#pad-hold", "2000")
+    page.click("#save")
+    page.wait_for_function("window.__calls.some(c => c.name === 'goSaveSettings')")
+    saved = calls(page, "goSaveSettings")[0][0]
+    assert saved["gamepad"] == {"toggle": True, "trigger": "hold", "holdMs": 2000}, saved["gamepad"]
+    no_errors(page, errors)
+
+
 def main():
     tests = [(name, fn) for name, fn in globals().items() if name.startswith("test_") and callable(fn)]
     if len(sys.argv) > 1:

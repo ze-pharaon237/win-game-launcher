@@ -107,3 +107,27 @@ func TestUpdateAndWatchDefaults(t *testing.T) {
 		}
 	}
 }
+
+func TestGamepadSettings(t *testing.T) {
+	d := Defaults().Gamepad
+	if d.Toggle || d.Trigger != "press" || d.HoldMs != 1000 || d.Hold() != 0 {
+		t.Fatalf("par défaut : %+v (hold %v)", d, d.Hold())
+	}
+	s := testSettings(func(s *Settings) { s.Gamepad = GamepadSettings{Toggle: true, Trigger: "hold", HoldMs: 2000} }).Normalized()
+	if s.Gamepad.Hold() != 2*time.Second {
+		t.Fatalf("maintien 2 s : %+v (hold %v)", s.Gamepad, s.Gamepad.Hold())
+	}
+	// Valeurs inconnues (fichier modifié à la main) : celles par défaut.
+	s = testSettings(func(s *Settings) { s.Gamepad = GamepadSettings{Toggle: true, Trigger: "double", HoldMs: 42} }).Normalized()
+	if s.Gamepad != (GamepadSettings{Toggle: true, Trigger: "press", HoldMs: 1000}) {
+		t.Fatalf("valeurs inconnues : %+v", s.Gamepad)
+	}
+	// Ancien settings.json, sans la clé : désactivé.
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte(`{"system":{"tray":true}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := Load(path); err != nil || s.Gamepad != Defaults().Gamepad {
+		t.Fatalf("sans clé gamepad : %+v err=%v", s.Gamepad, err)
+	}
+}

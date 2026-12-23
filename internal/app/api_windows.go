@@ -181,7 +181,7 @@ func (a *app) saveSettings(in config.Settings) ([]string, error) {
 		return nil, err
 	}
 	// Raccourcis globaux d'abord : si l'un est refusé (déjà pris), rien n'est enregistré.
-	if err := a.setHotkeys(s.Shortcuts); err != nil {
+	if err := a.setHotkeys(s.Shortcuts, s.Gamepad.Toggle); err != nil {
 		return nil, err
 	}
 	a.mu.Lock()
@@ -199,6 +199,7 @@ func (a *app) saveSettings(in config.Settings) ([]string, error) {
 	logging.Setup(s.Log.Dir, a.logDirDefault(), s.Log.Level)
 	logging.Info("app", a.settingsPath, "paramètres enregistrés")
 	sysErr := a.applySystem()
+	a.applyGamepad()
 	a.startScan()
 	if sysErr != nil {
 		return nil, sysErr

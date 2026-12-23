@@ -83,7 +83,8 @@ func (a *app) sendWindowState(st int) {
 
 // showWindow fait réapparaître la fenêtre (même réduite) et la met au premier
 // plan. Appelé aussi sur le thread du raccourci global : Windows autorise le
-// programme qui reçoit un raccourci global à passer au premier plan.
+// programme qui reçoit un raccourci global à passer au premier plan (le bouton Xbox
+// passe par là, voir padHotkey).
 func (a *app) showWindow() {
 	hwnd := a.hwnd()
 	if hwnd == 0 {
@@ -176,12 +177,14 @@ func (a *app) setFullscreen(on bool) bool {
 const (
 	hotkeyShow     = 1 // afficher la fenêtre ; même raccourci que « réduire » : alterne
 	hotkeyMinimize = 2 // réduire la fenêtre
+	hotkeyPad      = 3 // touche interne du bouton Xbox (win.PadKey, gamepad_windows.go)
 )
 
 // setHotkeys met en place les raccourcis globaux « afficher » et « réduire la fenêtre » (vide :
-// aucun). Même raccourci pour les deux : un seul est enregistré, qui alterne (hotkeyPressed).
-// Si l'un est refusé (déjà pris), les anciens restent.
-func (a *app) setHotkeys(sc config.ShortcutSettings) error {
+// aucun), et la touche interne du bouton Xbox si pad. Même raccourci pour « afficher » et
+// « réduire » : un seul est enregistré, qui alterne (hotkeyPressed). Si l'un est refusé (déjà
+// pris), les anciens restent.
+func (a *app) setHotkeys(sc config.ShortcutSettings, pad bool) error {
 	minimize := sc.MinimizeWindow
 	if sc.ToggleWindow() {
 		minimize = ""
@@ -197,12 +200,19 @@ func (a *app) setHotkeys(sc config.ShortcutSettings) error {
 		}
 		keys[id] = win.Hotkey{Mods: s.Mods, Key: s.VK, Name: s.String()}
 	}
+	if pad {
+		keys[hotkeyPad] = win.Hotkey{Key: win.PadKey, Name: "la touche interne du bouton Xbox (0xE8)"}
+	}
 	return a.hotkeys.Set(keys)
 }
 
 // hotkeyPressed : appui sur un raccourci global, sur le thread des raccourcis (qui a le droit de
 // mettre la fenêtre au premier plan, voir showWindow).
 func (a *app) hotkeyPressed(id int) {
+	if id == hotkeyPad {
+		a.padHotkey()
+		return
+	}
 	a.mu.Lock()
 	toggle := a.settings.Shortcuts.ToggleWindow()
 	a.mu.Unlock()
@@ -219,7 +229,15 @@ func (a *app) hotkeyPressed(id int) {
 // pauseHotkeys retire les raccourcis globaux pendant la saisie d'un raccourci dans les
 // paramètres, puis les remet (goPauseHotkeys) : sinon Windows garderait pour lui l'appui sur un
 // raccourci déjà pris, et la case ne le verrait pas.
-func (a *app) pauseHotkeys(on bool) error { return a.hotkeys.Pause(on) }
+func (a *app) pauseHotkeys(on bool) error {
+	if err := a.hotkeys.Pause(on); err != nil {
+		return err
+	}
+	a.stateMu.Lock()
+	a.hotkeysPaused = on
+	a.stateMu.Unlock()
+	return nil
+}
 
 // trayTip : texte au survol de l'icône, avec le nombre de jeux, le dernier lancé et la
 // nouvelle version s'il y en a une.

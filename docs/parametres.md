@@ -6,7 +6,7 @@
 
 - Bibliothèques : une rubrique par launcher (activable, avec ses dossiers, ou ses AppId pour Windows)
   et « Autres jeux ». La pastille d'un launcher désactivé est vide.
-- Application : lancement, système, apparence, mode console, raccourcis clavier, jaquettes, jeux
+- Application : lancement, système, apparence, mode console, raccourcis (clavier et [bouton Xbox](utilisation.md#bouton-xbox)), jaquettes, jeux
   masqués, journal, et « À propos » (version, fichier des paramètres, [mises à jour](#mises-à-jour)).
 - « Par défaut », à côté d'un réglage, remet sa valeur par défaut ; grisé, le réglage l'a déjà.
 - Rien n'est appliqué avant « Enregistrer et rechercher les jeux » ; la barre du bas signale les

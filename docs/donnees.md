@@ -32,6 +32,7 @@ Chaque ligne indique sa `source` : la partie de l'appli qui l'a écrite. En plus
 | `launch` | jeux lancés et comment |
 | `watch` | changements dans les dossiers et launchers surveillés, surveillances impossibles |
 | `update` | vérifications de version, téléchargements et installations des mises à jour |
+| `gamepad` | bouton Xbox : lecture démarrée ou arrêtée, manettes illisibles ; en `debug`, chaque appui |
 | `ui` | erreurs renvoyées à la fenêtre (celles des bandeaux rouges) ; en `debug`, chaque appel de la fenêtre à l'appli |
 | `page` | erreurs JavaScript de la fenêtre, et ses `console.error` / `console.warn` |
 | `go` | messages de la bibliothèque de la fenêtre (WebView2), y compris juste avant qu'elle ferme l'appli |

@@ -1071,13 +1071,16 @@ const FIELDS = {
   "covers-steam": "covers.steamSearch",
   "log-dir": "log.dir", "log-level": "log.level",
   "upd-auto": "updates.auto", "upd-when": "updates.when", "upd-action": "updates.action",
+  "pad-toggle": "gamepad.toggle", "pad-trigger": "gamepad.trigger", "pad-hold": "gamepad.holdMs",
 };
 const getPath = (o, path) => path.split(".").reduce((v, k) => v?.[k], o);
 function setPath(o, path, value) {
   const keys = path.split("."), last = keys.pop();
   keys.reduce((v, k) => (v[k] ??= {}), o)[last] = value;
 }
-const fieldValue = (n) => n.type === "checkbox" ? n.checked : n.type === "range" ? Number(n.value) : n.value.trim();
+// Liste à valeurs numériques (data-num) : enregistrée comme un nombre.
+const fieldValue = (n) => n.type === "checkbox" ? n.checked
+  : n.type === "range" || "num" in n.dataset ? Number(n.value) : n.value.trim();
 function setField(n, value) {
   if (n.type === "checkbox") n.checked = !!value;
   else n.value = value ?? "";
@@ -1122,6 +1125,8 @@ function refreshSettings() {
   $("sys-hidden").disabled = !$("sys-autostart").checked;
   $("sys-screen").disabled = !$("sys-awake").checked;
   $("upd-when").disabled = $("upd-action").disabled = !$("upd-auto").checked;
+  $("pad-trigger").disabled = !$("pad-toggle").checked;
+  $("pad-hold").disabled = !$("pad-toggle").checked || $("pad-trigger").value !== "hold";
   for (const id of ["steam", "epic", "ubisoft", "battlenet", "windows"]) {
     const on = $(id + "-enabled").checked;
     $("sec-" + id).classList.toggle("off", !on);

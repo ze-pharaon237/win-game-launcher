@@ -180,3 +180,60 @@ func (h *Hotkeys) send(req hotkeyRequest) error {
 		return errors.New("raccourci global : pas de réponse")
 	}
 }
+
+// Touche interne du bouton Xbox de la manette. Windows ne laisse une appli passer au premier plan
+// (ou le rendre proprement à la fenêtre suivante en se réduisant) que si elle vient de recevoir
+// une touche ou un raccourci global, et un appui sur la manette n'en est pas un. L'appli enregistre
+// donc un raccourci global sur une touche qui n'existe sur aucun clavier (PadKey), sans
+// modificateur, et le bouton simule l'appui sur cette touche : Windows l'avale (la fenêtre de
+// devant ne reçoit rien) et envoie WM_HOTKEY au thread des raccourcis, qui a alors le droit de
+// passer au premier plan, comme au clavier. Le relâchement est envoyé une fois l'appli au premier
+// plan : c'est elle qui le reçoit.
+
+// PadKey : code de touche sans usage, absent de tous les claviers.
+const PadKey = 0xE8
+
+var (
+	procSendInput        = user32.NewProc("SendInput")
+	procGetAsyncKeyState = user32.NewProc("GetAsyncKeyState")
+)
+
+const (
+	inputKeyboard = 1
+	keyEventKeyUp = 0x0002
+)
+
+// keyInput reprend INPUT (type INPUT_KEYBOARD) en 64 bits : 40 octets, la taille de l'union
+// avec MOUSEINPUT.
+type keyInput struct {
+	Type  uint32
+	_     uint32
+	Vk    uint16
+	Scan  uint16
+	Flags uint32
+	Time  uint32
+	_     uint32
+	Extra uintptr
+	_     [8]byte
+}
+
+// SendKey simule l'appui (up == false) ou le relâchement d'une touche (SendInput).
+func SendKey(vk uint16, up bool) error {
+	k := keyInput{Type: inputKeyboard, Vk: vk}
+	if up {
+		k.Flags = keyEventKeyUp
+	}
+	n, _, e := procSendInput.Call(1, uintptr(unsafe.Pointer(&k)), unsafe.Sizeof(k))
+	if n != 1 {
+		// Bloqué par Windows quand la fenêtre de devant est celle d'un programme lancé en administrateur.
+		return fmt.Errorf("touche simulée refusée par Windows : %v", e)
+	}
+	return nil
+}
+
+// KeyDown indique si Windows voit la touche enfoncée. Une touche simulée n'y apparaît qu'une
+// fois traitée par Windows, un peu après SendKey.
+func KeyDown(vk uint16) bool {
+	r, _, _ := procGetAsyncKeyState.Call(uintptr(vk))
+	return r&0x8000 != 0
+}

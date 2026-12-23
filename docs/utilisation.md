@@ -55,11 +55,39 @@ de la fenêtre rappelle les boutons ; la souris le fait disparaître.
 | View | jaquettes ↔ liste | | |
 | Menu | plein écran | quitter le plein écran | |
 
-La manette est ignorée quand la fenêtre n'est pas au premier plan, par exemple pendant une partie.
+La manette est ignorée quand la fenêtre n'est pas au premier plan, par exemple pendant une partie, sauf le
+bouton Xbox s'il est activé (ci-dessous).
+
+### Bouton Xbox
+
+Dans Paramètres > Raccourcis > Manette (désactivé par défaut), le bouton rond lumineux au centre de la
+manette affiche ou réduit la fenêtre depuis n'importe où, même pendant une partie : il la réduit si elle est
+au premier plan, et la fait apparaître sinon (comme les raccourcis « Afficher » et « Réduire la fenêtre »
+quand ils sont le même). Au choix, un appui suffit, ou il faut garder le bouton enfoncé de 0,5 à 3 secondes,
+pour éviter un appui par erreur.
+
+- **Autres programmes** : ce bouton sert aussi à la Xbox Game Bar (désactivable dans Paramètres Windows >
+  Jeux > Xbox Game Bar), à Steam (Big Picture, menu en jeu ; réglable dans ses paramètres Manette) et à
+  d'autres launchers ou outils de manette. Ils réagissent en même temps que l'appli : l'appli ne peut pas
+  les en empêcher.
+- **Manettes** : Xbox et compatibles seulement (XInput, 4 manettes au plus). Une manette PlayStation
+  branchée directement n'est pas vue ; elle l'est si un outil la fait passer pour une manette Xbox
+  (DS4Windows…), son bouton PS jouant alors ce rôle. Steam Input ne le fait que pour les jeux lancés par
+  Steam.
+- **Comment** : l'appli lit la manette 20 fois par seconde tant que l'option est activée (une manette
+  branchée est vue au plus tard 2 secondes après), avec une fonction de `xinput1_4.dll` non documentée par
+  Microsoft (`XInputGetStateEx`), la seule qui donne ce bouton.
+- **Premier plan** : Windows ne laisse une appli passer au premier plan (ou le rendre proprement à la
+  fenêtre suivante en se réduisant) que si elle vient de recevoir une touche ou un raccourci global, et un
+  appui sur la manette n'en est pas un. L'appli enregistre donc un raccourci global interne, sur une touche
+  qui n'existe sur aucun clavier (code 0xE8, sans Ctrl ni Alt), et le bouton simule l'appui sur cette
+  touche : Windows l'avale (la fenêtre de devant ne reçoit rien) et l'appli passe au premier plan comme
+  avec un raccourci clavier. Le relâchement de la touche part une fois l'appli au premier plan : c'est
+  elle qui le reçoit.
 
 ## Raccourcis clavier
 
-Réglables dans Paramètres > Raccourcis clavier (clic dans la case, puis la touche ou la combinaison) :
+Réglables dans Paramètres > Raccourcis (clic dans la case, puis la touche ou la combinaison) :
 
 | Raccourci | Par défaut | Action |
 |---|---|---|
